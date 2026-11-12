@@ -247,11 +247,21 @@ public:
                 catch (...) { /* Default behalten */ }
             }
             nlohmann::json zc_resp; std::string zc_err;
+            bool zc_read = false;
             if (m_session->call("get_z_adjusted_offset",
                                 nlohmann::json::object(), zc_resp, zc_err)) {
-                try { m_z_offset_value = zc_resp.at("result").get<double>(); }
-                catch (...) { }
+                try { m_z_offset_value = zc_resp.at("result").get<double>(); zc_read = true; }
+                catch (...) { zc_err = "the answer carries no number"; }
             }
+            // A failed read leaves the slider at 0.00 mm, which looks like a
+            // value the printer reported; the log tells the two apart. On the
+            // printer a larger value brings the nozzle closer to the plate.
+            if (zc_read)
+                BOOST_LOG_TRIVIAL(info) << "KaitenTelemetryJob: the printer reports a Z offset of "
+                                        << m_z_offset_value << " mm";
+            else
+                BOOST_LOG_TRIVIAL(warning) << "KaitenTelemetryJob: reading the Z offset failed ("
+                                           << zc_err << "), the panel shows 0.00 mm instead";
             m_capability_checked_in = true;  // fix: capability only once per session
             m_capability_checked_out = true;
         }
