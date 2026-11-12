@@ -21,12 +21,14 @@
 #  include <poll.h> // corrective fix: real timeout via raw poll() before each read_some()
 #endif
 #include "Http.hpp"
+#include "libslic3r/Utils.hpp"
 
 #include <boost/asio.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/format.hpp>
 #include <boost/filesystem.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <boost/algorithm/string.hpp>
 
 #include <nlohmann/json.hpp>
@@ -589,30 +591,54 @@ bool MakerbotLink::refresh_access_token(std::string& token_out, std::string& err
 }
 
 
-// -- pending-print file: remembers the remote_path of the last uploaded -----
-// file per printer (host). The Device tab reads it on "start print".
-// Liegt unter ~/.config/OrcaSlicer/makerbot_pending/<host>.txt
-static std::string makerbot_pending_path(const std::string& host)
+// -- pending-print file: names the local copy of the .makerbot that -------
+// "Print" left waiting for this printer (host). The Device tab reads it on
+// "start print". The note lives in makerbot_pending in the data folder,
+// the copy in a folder of its printer next to it, so a build started
+// with --datadir keeps its own and no path depends on HOME.
+std::string MakerbotLink::pending_print_file(const std::string& host)
 {
-    const char* home = std::getenv("HOME");
-    std::string base = home ? std::string(home) : std::string("/tmp");
-    std::string dir = base + "/.config/OrcaSlicer/makerbot_pending";
-    boost::filesystem::create_directories(dir);
-    // host (IP) als Dateiname; Doppelpunkte etc. ersetzen
-    std::string safe = host;
-    for (char& c : safe) if (c == '/' || c == ':' || c == '\\') c = '_';
-    return dir + "/" + safe + ".txt";
+    const boost::filesystem::path dir = boost::filesystem::path(data_dir()) / "makerbot_pending";
+    // A folder that cannot be created shows up when the file is opened.
+    boost::system::error_code ec;
+    boost::filesystem::create_directories(dir, ec);
+    // The Device tab passes print_host as typed, upload() the host the
+    // constructor cut from it; both must name the same note.
+    std::string name = host;
+    for (const auto& prefix : { "https://", "http://" })
+        if (name.rfind(prefix, 0) == 0)
+            name.erase(0, std::string(prefix).size());
+    name = name.substr(0, name.find(':'));
+    // The host (IP) names the file. Only letters, digits, '.', '-' and '_'
+    // stay, and a name that is empty or starts with a dot gets a prefix,
+    // so the printer's folder is always one inside makerbot_pending.
+    for (char& c : name) {
+        const bool keep = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                          c == '.' || c == '-' || c == '_';
+        if (!keep)
+            c = '_';
+    }
+    if (name.empty() || name[0] == '.')
+        name = "host_" + name;
+    return (dir / (name + ".txt")).string();
 }
 
-static void write_pending_print(const std::string& host, const std::string& remote_path)
+static bool write_pending_print(const std::string& host, const std::string& remote_path)
 {
     try {
-        std::ofstream f(makerbot_pending_path(host), std::ios::trunc);
+        boost::nowide::ofstream f(MakerbotLink::pending_print_file(host), std::ios::trunc);
         f << remote_path;
+        f.close();
+        if (!f) {
+            BOOST_LOG_TRIVIAL(warning) << "MakerbotLink: could not write pending file for host " << host;
+            return false;
+        }
         BOOST_LOG_TRIVIAL(info) << "MakerbotLink: pending print -> " << remote_path
                                 << " (host " << host << ")";
+        return true;
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(warning) << "MakerbotLink: could not write pending file: " << e.what();
+        return false;
     }
 }
 
@@ -646,7 +672,7 @@ bool MakerbotLink::kaiten_upload_file(KaitenSession& session,
     // Prevents raw G-code from ending up as "Print File Corrupt" (1021) on the printer.
     {
         char _magic[2] = {0, 0};
-        std::ifstream _mf(local_path, std::ios::binary);
+        boost::nowide::ifstream _mf(local_path, std::ios::binary);
         _mf.read(_magic, 2);
         if (!_mf || _magic[0] != 'P' || _magic[1] != 'K') {
             error = "refusing to upload non-archive (no PK/ZIP header): " + local_path;
@@ -674,7 +700,7 @@ bool MakerbotLink::kaiten_upload_file(KaitenSession& session,
         }
     }
 
-    std::ifstream f(local_path, std::ios::binary);
+    boost::nowide::ifstream f(local_path, std::ios::binary);
     if (!f) { error = "cannot open " + local_path; return false; }
 
     uint32_t crc = crc32(0L, Z_NULL, 0);
@@ -1122,6 +1148,12 @@ bool MakerbotLink::upload(PrintHostUpload upload_data,
         // Device tab knows at the start button which file to print.
         // We do NOT test the connection here - that happens anyway during
         // Druckstart im Device-Tab.
+        if (m_host.empty()) {
+            // As in every other call: without a host there is no printer
+            // to note the file for.
+            err_fn("No IP address configured.");
+            return false;
+        }
         namespace fs = boost::filesystem;
         const fs::path src(upload_data.source_path);
         // Persistente Ablage: PrintHost loescht source_path (transiente
@@ -1132,13 +1164,15 @@ bool MakerbotLink::upload(PrintHostUpload upload_data,
         std::string fname = upload_data.upload_path.filename().string();
         if (fname.empty() || fname[0] == '.')
             fname = "current_print.makerbot";
-        const fs::path dst =
-            fs::path(makerbot_pending_path(m_host)).parent_path() / fname;
+        const fs::path note(pending_print_file(m_host));
+        // One folder per printer: a project of the same name sent to a
+        // second printer must not replace the file the first one waits for.
+        const fs::path dst = note.parent_path() / note.stem() / fname;
         {
             boost::system::error_code ec;
             fs::create_directories(dst.parent_path(), ec);
-            std::ifstream in(src.string(), std::ios::binary);
-            std::ofstream out(dst.string(), std::ios::binary | std::ios::trunc);
+            boost::nowide::ifstream in(src.string(), std::ios::binary);
+            boost::nowide::ofstream out(dst.string(), std::ios::binary | std::ios::trunc);
             if (!in || !out) {
                 err_fn("Could not stage .makerbot file at " + dst.string());
                 return false;
@@ -1150,7 +1184,35 @@ bool MakerbotLink::upload(PrintHostUpload upload_data,
                 return false;
             }
         }
-        write_pending_print(m_host, dst.string());
+        if (!write_pending_print(m_host, dst.string())) {
+            err_fn("Could not note the pending .makerbot file at " + note.string());
+            return false;
+        }
+        // The printer's folder keeps only the file it waits for. That file
+        // is told apart by what it is, not by its name: Windows and macOS
+        // take "Part.makerbot" and "part.makerbot" for one file. Only a
+        // real folder inside makerbot_pending is cleaned; a link in its
+        // place could lead to files that are not Orca's.
+        const fs::path folder = dst.parent_path();
+        const std::string folder_name = folder.filename().string();
+        boost::system::error_code st_ec;
+        const bool own_folder = fs::is_directory(fs::symlink_status(folder, st_ec)) &&
+                                folder.parent_path() == note.parent_path() && !folder_name.empty() &&
+                                folder_name[0] != '.';
+        if (own_folder) {
+            std::vector<fs::path> old_files;
+            boost::system::error_code ec;
+            for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+                boost::system::error_code eq_ec;
+                if (!fs::equivalent(it->path(), dst, eq_ec) && !eq_ec)
+                    old_files.push_back(it->path());
+            }
+            for (const fs::path& p : old_files) {
+                boost::system::error_code rm_ec;
+                if (fs::is_regular_file(p, rm_ec))
+                    fs::remove(p, rm_ec);
+            }
+        }
 
         info_fn("", "Ready. Open the Device tab, confirm the build plate is "
                     "clear, then start the print.");

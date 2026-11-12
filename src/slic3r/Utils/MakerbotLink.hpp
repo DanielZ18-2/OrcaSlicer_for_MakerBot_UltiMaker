@@ -86,6 +86,13 @@ public:
 
     bool is_birdwing() const { return m_is_birdwing; }
 
+    // The note that names the .makerbot waiting, after "Print", for the
+    // start in the Device tab, one per printer. host may be print_host as
+    // typed: "http://", "https://" and a port do not change the note.
+    // The note lives in makerbot_pending in the data folder, the copy in
+    // a folder of its printer next to it.
+    static std::string pending_print_file(const std::string& host);
+
     // Birdwing authorize result
     enum class BirdwingAuthResult { Success, Timeout, ConnectionFailed };
 

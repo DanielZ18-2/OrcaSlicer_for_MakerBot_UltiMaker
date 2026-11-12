@@ -29,6 +29,7 @@
 #include <wx/utils.h>          // wxLaunchDefaultBrowser (Available-Firmware-Button)
 #include <wx/log.h>
 #include <boost/log/trivial.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <algorithm>
 #include <fstream>
 #include <cstdlib>
@@ -1109,14 +1110,10 @@ void MakerbotDevicePanel::start_print_with_confirmation() {
     std::string host;
     if (const auto* opt = m_active_config->option<ConfigOptionString>("print_host"))
         host = opt->value;
-    const char* home = std::getenv("HOME");
-    std::string base = home ? std::string(home) : std::string("/tmp");
-    std::string safe = host;
-    for (char& c : safe) if (c == '/' || c == ':' || c == '\\') c = '_';
-    const std::string pending = base + "/.config/OrcaSlicer/makerbot_pending/" + safe + ".txt";
+    const std::string pending = MakerbotLink::pending_print_file(host);
 
     std::string local_path;
-    { std::ifstream pf(pending); if (pf) std::getline(pf, local_path); }
+    { boost::nowide::ifstream pf(pending); if (pf) std::getline(pf, local_path); }
     if (local_path.empty()) {
         wxMessageDialog(this,
             _L("No sliced file found for this printer yet.\n\n"
