@@ -5292,14 +5292,16 @@ void PresetBundle::load_selections(AppConfig &config, const PresetPreferences& p
     // Restoring such a selection on an UltiMaker leaves the user one click away
     // from slicing 2.85 mm filament with a 1.75 mm profile: (1.75/2.85)^2 =
     // 0.377, so Orca emits 2.65 times the required filament length - a 165 %
-    // over-extrusion that jams the head within the first layers. Nothing in the
-    // UI warns about it, and the selection only corrects itself once the user
-    // happens to switch printers, which is what makes it easy to miss.
+    // over-extrusion that jams the head within the first layers. The selection
+    // only corrects itself once the user happens to switch printers, which is
+    // what makes it easy to miss; the check when the print is validated
+    // (Plater.cpp, O72) reports it only at slicing.
     //
     // The printer's own default_filament_profile is the only diameter signal
     // available at this point. If the restored filament disagrees with it, fall
-    // back to that default. A difference of up to 0.1 mm is left alone so that a
-    // deliberate 2.85 vs 3.0 choice still survives.
+    // back to that default. A difference of up to 0.1 mm is left alone, the same
+    // tolerance as the check in Plater.cpp: 2.85 against 2.9 stays, 2.85 against
+    // 3.0 (0.15 mm) falls back like 1.75 does.
     {
         const Preset &guard_printer = printers.get_selected_preset();
         const auto   *guard_defaults = guard_printer.config.option<ConfigOptionStrings>("default_filament_profile");
