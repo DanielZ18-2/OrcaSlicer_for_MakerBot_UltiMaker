@@ -943,6 +943,15 @@ bool KaitenUsbSession::start(std::string& error, KaitenUsbTransport::OpenError& 
     }
     if (m_alive)
         return true;
+    // After a broken channel the reader has ended on its own, or still runs
+    // (failed write): collect it and close the channel before opening it
+    // again. A joinable std::thread must never be replaced.
+    if (m_reader.joinable()) {
+        m_stop = true;
+        m_reader.join();
+        std::lock_guard<std::mutex> wl(m_write_mutex);
+        m_transport->close();
+    }
     if (!m_transport->open(error, kind)) {
         log("open failed: " + error);
         return false;

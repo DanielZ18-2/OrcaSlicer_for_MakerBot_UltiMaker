@@ -159,6 +159,13 @@ public:
         m_cv.notify_all();
     }
 
+    void reappear()
+    {
+        std::lock_guard<std::mutex> lk(m_mutex);
+        gone = false;
+        m_out.clear();
+    }
+
 private:
     void push(const json& j) { m_out += kaiten_dump(j); }
     void reply(long long id, const json& result) { push(json{{"jsonrpc", "2.0"}, {"result", result}, {"id", id}}); }
@@ -418,6 +425,27 @@ TEST_CASE("kaiten results and errors are read defensively", "[KaitenUsb]")
     std::string secret = "geheim";
     kaiten_wipe(secret);
     CHECK(secret.empty());
+}
+
+TEST_CASE("a broken session can be started again", "[KaitenUsb]")
+{
+    SessionRig  rig(0);
+    json        resp;
+    std::string err;
+    KaitenUsbTransport::OpenError kind;
+    rig.fake->vanish(); // the reader ends on its own
+    for (int i = 0; i < 50 && rig.session->alive(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    REQUIRE_FALSE(rig.session->alive());
+    rig.fake->reappear();
+    REQUIRE(rig.session->start(err, kind)); // no std::terminate on the old reader
+    CHECK(rig.session->call("ping", json::object(), resp, err, 5000));
+
+    rig.fake->write_fails = true; // the reader still runs
+    CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 5000));
+    rig.fake->write_fails = false;
+    REQUIRE(rig.session->start(err, kind));
+    CHECK(rig.session->call("ping", json::object(), resp, err, 5000));
 }
 
 TEST_CASE("the network check asks kaiten's handshake", "[KaitenUsb]")
