@@ -42,6 +42,24 @@
 
 namespace Slic3r {
 
+// MakerBot / UltiMaker Fork: test() and the key request wait in the GUI
+// thread, and curl has no total limit by default (Http.cpp,
+// DEFAULT_TIMEOUT_MAX 0). Their requests get 10 s to connect, 30 s in all.
+static constexpr long REQUEST_TIMEOUT_CONNECT = 10;
+static constexpr long REQUEST_TIMEOUT_MAX     = 30;
+
+// Http.cpp hands a curl error over as "curl:<text>:\n<detail>\n[Error <code>]";
+// 28 is CURLE_OPERATION_TIMEDOUT, for the connection and the whole request.
+static bool is_timeout(const std::string &error)
+{
+	return error.find("[Error 28]") != std::string::npos;
+}
+
+static wxString timeout_message()
+{
+	return _L("The printer did not answer in time.");
+}
+
 // MakerBot / UltiMaker Fork: the body of a GET that answers with a JSON
 // string, without its quotes; empty on any error. Read without credentials:
 // the API asks for them on PUT, POST and DELETE only.
@@ -49,6 +67,8 @@ static std::string get_api_string(const std::string &url)
 {
 	std::string value;
 	Http::get(url)
+		.timeout_connect(REQUEST_TIMEOUT_CONNECT)
+		.timeout_max(REQUEST_TIMEOUT_MAX)
 		.on_complete([&value](std::string body, unsigned) { value = body; })
 		.on_error([&url](std::string, std::string error, unsigned status) {
 			BOOST_LOG_TRIVIAL(info) << boost::format("UltiMaker: %1% not read: %2%, HTTP %3%") % url % error % status;
@@ -111,10 +131,11 @@ bool UltiMaker::test(wxString &msg) const
 
     auto http = Http::get(std::move(url));
     set_auth(http);
+    http.timeout_connect(REQUEST_TIMEOUT_CONNECT).timeout_max(REQUEST_TIMEOUT_MAX);
     http.on_error([&](std::string body, std::string error, unsigned status) {
         BOOST_LOG_TRIVIAL(error) << boost::format("%1%: Error getting system variant: %2%, HTTP %3%, body: `%4%`") % name % error % status % body;
         res = false;
-        msg = format_error(body, error, status);
+        msg = is_timeout(error) ? timeout_message() : format_error(body, error, status);
         })
         .on_complete([name, &res](std::string body, unsigned) {
             BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Got system variant: %2%") % name % body;
@@ -190,6 +211,8 @@ bool UltiMaker::test_print_queue(wxString &msg) const
 	const wxString no_queue = _L("The printer offers no print queue (cluster API). Use \"Generate API Key\" to send jobs to it over the network.");
 	bool res = false;
 	Http::get(get_host_url() + "/cluster-api/v1/printers")
+		.timeout_connect(REQUEST_TIMEOUT_CONNECT)
+		.timeout_max(REQUEST_TIMEOUT_MAX)
 		.on_complete([&](std::string body, unsigned) {
 			boost::algorithm::trim(body);
 			res = !body.empty() && body.front() == '[';
@@ -198,7 +221,7 @@ bool UltiMaker::test_print_queue(wxString &msg) const
 		})
 		.on_error([&](std::string body, std::string error, unsigned status) {
 			BOOST_LOG_TRIVIAL(error) << boost::format("UltiMaker: print queue not reached: %1%, HTTP %2%, body: `%3%`") % error % status % body;
-			msg = status == 404 ? no_queue : format_error(body, error, status);
+			msg = is_timeout(error) ? timeout_message() : status == 404 ? no_queue : format_error(body, error, status);
 		})
 		.perform_sync();
 	BOOST_LOG_TRIVIAL(info) << "UltiMaker: print queue " << (res ? "found" : "not found");
@@ -240,6 +263,7 @@ bool UltiMaker::is_authorized() const{
 
     auto http = Http::get(std::move(url));
     set_auth(http);
+    http.timeout_connect(REQUEST_TIMEOUT_CONNECT).timeout_max(REQUEST_TIMEOUT_MAX);
     http.on_error([&](std::string body, std::string error, unsigned status) {
         BOOST_LOG_TRIVIAL(error) << boost::format("%1%: Error verifying credentials: %2%, HTTP %3%, body: `%4%`") % name % error % status % body;
 
@@ -292,9 +316,11 @@ std::string UltiMaker::auth_status() const{
 
     auto http = Http::get(std::move(url));
     set_auth(http);
+    http.timeout_connect(REQUEST_TIMEOUT_CONNECT).timeout_max(REQUEST_TIMEOUT_MAX);
     http.on_error([&](std::string body, std::string error, unsigned status) {
         BOOST_LOG_TRIVIAL(error) << boost::format("%1%: Error verifying credentials: %2%, HTTP %3%, body: `%4%`") % name % error % status % body;
-
+        if (is_timeout(error))
+            rtn = "timeout";
         })
         .on_complete([&](std::string body, unsigned) {
             // MakerBot / UltiMaker Fork: the address holds the digest user, so it
@@ -353,6 +379,7 @@ bool UltiMaker::generate_auth_creds(wxString &msg) const {
 	std::string exclusionKey_key = "exclusion_key";
     auto url = get_base_url() + "/auth/request";
     auto http = Http::post(std::move(url));
+    http.timeout_connect(REQUEST_TIMEOUT_CONNECT).timeout_max(REQUEST_TIMEOUT_MAX);
 
 	// Note: the body/form cannot be blank or OrcaSlicer's Http library crashes on perform_sync()
 	http.form_clear();
@@ -362,7 +389,7 @@ bool UltiMaker::generate_auth_creds(wxString &msg) const {
 
     http.on_error([name, &msg, &ret](std::string body, std::string error, unsigned status) {
         BOOST_LOG_TRIVIAL(error) << boost::format("%1%: Error generating credentials: %2%, HTTP %3%, body: `%4%`") % name % error % status % body;
-        msg = _L("Error generating credentials! See the log for details.");
+        msg = is_timeout(error) ? timeout_message() : _L("Error generating credentials! See the log for details.");
 		ret = false;
         })
         .on_complete([name, &msg, &ret](std::string body, unsigned) {
@@ -433,7 +460,10 @@ std::string UltiMaker::test_auth() const {
 		std::string auth_stat = auth_status();
 		BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: auth_status returned %2%") % name % auth_stat;
 
-		if (auth_stat == "waiting") { 
+		if (auth_stat == "timeout") {
+			return _u8L("The printer did not answer in time.");
+
+		} else if (auth_stat == "waiting") {
 			BOOST_LOG_TRIVIAL(info) << boost::format("%1%: Auth credentials are waiting for user approval at the physical machine.") % name;
 			return _u8L("Authentication credentials are waiting for approval. Please approve access via the dialog box on the printer's screen.");
 
