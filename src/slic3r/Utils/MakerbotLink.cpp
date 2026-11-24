@@ -509,6 +509,7 @@ struct KaitenSession::Impl
     asio::io_context io;
     tcp::socket      socket{io};
     bool             connected = false;
+    std::function<bool()> cancelled; // see set_cancel_check()
     int              next_id   = 2; // 0/1 are used up by handshake+authenticate in open()
 };
 
@@ -516,6 +517,12 @@ KaitenSession::KaitenSession() : m_impl(std::make_unique<Impl>()) {}
 KaitenSession::~KaitenSession() { close(); }
 
 bool KaitenSession::is_open() const { return m_impl && m_impl->connected; }
+
+void KaitenSession::set_cancel_check(std::function<bool()> cancelled)
+{
+    if (m_impl)
+        m_impl->cancelled = std::move(cancelled);
+}
 
 void KaitenSession::close()
 {
@@ -578,7 +585,13 @@ bool KaitenSession::call(const std::string& method, const nlohmann::json& params
                         // real aborts (RST/EOF) close via the ec branch.
                         return false;
                     }
-                    if (!kaiten_wait_readable(m_impl->socket.native_handle(), 200)) continue; // nothing there yet
+                    if (!kaiten_wait_readable(m_impl->socket.native_handle(), 200)) {
+                        if (m_impl->cancelled && m_impl->cancelled()) {
+                            error = "Cancelled";
+                            return false;
+                        }
+                        continue; // nothing there yet
+                    }
                     size_t got = m_impl->socket.read_some(asio::buffer(&c, 1), ec);
                     if (ec == asio::error::would_block) continue; // SO_RCVTIMEO expiry, not a real error
                     if (ec) { error = ec.message(); close(); return false; }
@@ -1258,7 +1271,7 @@ bool MakerbotLink::clear_build_plate(KaitenSession& session, int timeout_s) cons
 // One kaiten message (brace counting, as in KaitenSession::call), and a
 // run of raw bytes after it, for downloads.
 static bool kaiten_read_message(tcp::socket& socket, std::chrono::steady_clock::time_point deadline,
-                                std::string& raw, std::string& error)
+                                std::string& raw, std::string& error, const std::function<bool()>& cancelled)
 {
     int depth = 0;
     bool in_str = false, escaped = false, started = false;
@@ -1268,8 +1281,13 @@ static bool kaiten_read_message(tcp::socket& socket, std::chrono::steady_clock::
             error = "Timeout reading from MakerBot (port 9999)";
             return false;
         }
-        if (!kaiten_wait_readable(socket.native_handle(), 200))
+        if (!kaiten_wait_readable(socket.native_handle(), 200)) {
+            if (cancelled && cancelled()) {
+                error = "Cancelled";
+                return false;
+            }
             continue;
+        }
         boost::system::error_code ec;
         const size_t got = socket.read_some(asio::buffer(&c, 1), ec);
         if (ec == asio::error::would_block)
@@ -1294,7 +1312,8 @@ static bool kaiten_read_message(tcp::socket& socket, std::chrono::steady_clock::
 }
 
 static bool kaiten_read_bytes(tcp::socket& socket, std::chrono::steady_clock::time_point deadline,
-                              size_t length, std::string& out, std::string& error)
+                              size_t length, std::string& out, std::string& error,
+                              const std::function<bool()>& cancelled)
 {
     char buf[16384];
     while (length > 0) {
@@ -1302,8 +1321,13 @@ static bool kaiten_read_bytes(tcp::socket& socket, std::chrono::steady_clock::ti
             error = "Timeout reading from MakerBot (port 9999)";
             return false;
         }
-        if (!kaiten_wait_readable(socket.native_handle(), 200))
+        if (!kaiten_wait_readable(socket.native_handle(), 200)) {
+            if (cancelled && cancelled()) {
+                error = "Cancelled";
+                return false;
+            }
             continue;
+        }
         boost::system::error_code ec;
         const size_t got = socket.read_some(asio::buffer(buf, std::min(length, sizeof(buf))), ec);
         if (ec == asio::error::would_block)
@@ -1334,7 +1358,7 @@ bool KaitenSession::download(const std::string& file_path, std::string& data, st
         };
         while (true) {
             std::string raw;
-            if (!kaiten_read_message(m_impl->socket, deadline, raw, error)) {
+            if (!kaiten_read_message(m_impl->socket, deadline, raw, error, m_impl->cancelled)) {
                 close();
                 return false;
             }
@@ -1346,7 +1370,8 @@ bool KaitenSession::download(const std::string& file_path, std::string& data, st
                     close();
                     return false;
                 }
-                if (!kaiten_read_bytes(m_impl->socket, deadline, static_cast<size_t>(t.length), data, error)) {
+                if (!kaiten_read_bytes(m_impl->socket, deadline, static_cast<size_t>(t.length), data, error,
+                                      m_impl->cancelled)) {
                     close();
                     return false;
                 }

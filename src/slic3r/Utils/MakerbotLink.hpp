@@ -18,6 +18,7 @@
 
 #include <nlohmann/json.hpp>
 #include <string>
+#include <functional>
 #include <memory>
 #include <vector>
 #include <wx/string.h>
@@ -214,6 +215,11 @@ public:
     // printer's get_raw and get_term requests). False on error or a CRC
     // mismatch; the session is closed when the transfer broke off.
     bool download(const std::string& file_path, std::string& data, std::string& error, int timeout_s = 180);
+
+    // Asked while call() and download() wait for the printer: true ends the
+    // read with "Cancelled". A job sets it for its run, so a printer switch
+    // or Orca closing does not wait minutes for an answer.
+    void set_cancel_check(std::function<bool()> cancelled);
 
     bool is_open() const;
     void close();

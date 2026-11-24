@@ -497,7 +497,7 @@ public:
     KaitenCameraJob(MakerbotDevicePanel* panel,
                      std::unique_ptr<PrintHost> host,
                      std::shared_ptr<KaitenSession> session)
-        : m_panel(panel), m_host(std::move(host)), m_session(std::move(session))
+        : m_panel(panel), m_generation(panel ? panel->m_ui_generation : 0), m_host(std::move(host)), m_session(std::move(session))
     {}
 
     void process(Ctl& /*ctl*/) override {
@@ -520,6 +520,9 @@ public:
     void finalize(bool canceled, std::exception_ptr& eptr) override {
         eptr = nullptr;
         if (canceled || !m_panel) return;
+        // A job of the printer shown before the last UI rebuild: its session
+        // belongs to that printer and must not come back to this panel.
+        if (m_generation != m_panel->m_ui_generation) return;
         m_panel->set_kaiten_session(m_session);
         if (m_image.IsOk())
             m_panel->apply_camera_frame(m_image);
@@ -527,6 +530,7 @@ public:
 
 private:
     MakerbotDevicePanel*           m_panel;
+    uint64_t                       m_generation = 0; // UI generation at the start
     std::unique_ptr<PrintHost>     m_host;
     std::shared_ptr<KaitenSession> m_session;
     wxImage m_image;
@@ -566,7 +570,7 @@ public:
                      wxString success_message,
                      std::function<void(const nlohmann::json&)> on_result = nullptr,
                      bool clear_plate_after = false)
-        : m_panel(panel), m_host(std::move(host)), m_session(std::move(session)),
+        : m_panel(panel), m_generation(panel ? panel->m_ui_generation : 0), m_host(std::move(host)), m_session(std::move(session)),
           m_requests(std::move(requests)), m_timeout_s(timeout_s),
           m_success_message(std::move(success_message)),
           m_on_result(std::move(on_result)), m_clear_plate_after(clear_plate_after)
@@ -607,6 +611,9 @@ public:
     void finalize(bool canceled, std::exception_ptr& eptr) override {
         eptr = nullptr;
         if (canceled || !m_panel) return;
+        // A job of the printer shown before the last UI rebuild: its session
+        // belongs to that printer and must not come back to this panel.
+        if (m_generation != m_panel->m_ui_generation) return;
         m_panel->set_kaiten_session(m_session);
 
         BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: action '" << m_method
@@ -627,6 +634,7 @@ public:
 
 private:
     MakerbotDevicePanel*           m_panel;
+    uint64_t                       m_generation = 0; // UI generation at the start
     std::unique_ptr<PrintHost>     m_host;
     std::shared_ptr<KaitenSession> m_session;
     std::vector<kaiten::Request> m_requests;
@@ -651,32 +659,50 @@ class KaitenLogsJob : public Job {
 public:
     KaitenLogsJob(MakerbotDevicePanel* panel, std::unique_ptr<PrintHost> host,
                   std::shared_ptr<KaitenSession> session, std::string target)
-        : m_panel(panel), m_host(std::move(host)), m_session(std::move(session)), m_target(std::move(target))
+        : m_panel(panel), m_generation(panel ? panel->m_ui_generation : 0), m_host(std::move(host)), m_session(std::move(session)), m_target(std::move(target))
     {}
 
-    void process(Ctl& /*ctl*/) override {
+    void process(Ctl& ctl) override {
         auto* mb = dynamic_cast<MakerbotLink*>(m_host.get());
         if (!mb) { m_error = "Active printer is not a MakerbotLink host."; return; }
         if (!m_session || !m_session->is_open()) {
             m_session = mb->open_kaiten_session(m_error);
             if (!m_session) return;
         }
+        // Each step can take minutes: let the reads end when the job is
+        // cancelled (printer switch, Orca closing) and leave no half transfer.
+        m_session->set_cancel_check([&ctl] { return ctl.was_canceled(); });
+        struct ResetCheck
+        {
+            KaitenSession& session;
+            ~ResetCheck() { session.set_cancel_check(nullptr); }
+        } reset_check{*m_session};
+        auto stopped = [this, &ctl] {
+            if (!ctl.was_canceled())
+                return false;
+            m_session->close();
+            m_error = "Cancelled";
+            return true;
+        };
         const kaiten::Request zip = kaiten::zip_logs_request();
         nlohmann::json response;
-        if (!m_session->call(zip.method, zip.params, response, m_error, 120))
+        if (!m_session->call(zip.method, zip.params, response, m_error, 120) || stopped())
             return;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
-        while (std::chrono::steady_clock::now() < deadline) {
+        while (std::chrono::steady_clock::now() < deadline && !stopped()) {
             nlohmann::json si;
             std::string    e;
             if (m_session->call("get_system_information", nlohmann::json::object(), si, e, 10) &&
                 kaiten::parse_process(kaiten::result_of(si)).name != "ZipLogsProcess")
                 break;
-            std::this_thread::sleep_for(std::chrono::seconds(1));
+            for (int i = 0; i < 5 && !ctl.was_canceled(); ++i)
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
         std::string data;
-        if (!m_session->download("bot_logs.zip", data, m_error))
+        if (stopped() || !m_session->download("bot_logs.zip", data, m_error)) {
+            stopped();
             return;
+        }
         boost::nowide::ofstream out(m_target, std::ios::binary | std::ios::trunc);
         out.write(data.data(), static_cast<std::streamsize>(data.size()));
         out.close();
@@ -687,6 +713,9 @@ public:
     void finalize(bool canceled, std::exception_ptr& eptr) override {
         eptr = nullptr;
         if (canceled || !m_panel) return;
+        // A job of the printer shown before the last UI rebuild: its session
+        // belongs to that printer and must not come back to this panel.
+        if (m_generation != m_panel->m_ui_generation) return;
         m_panel->set_kaiten_session(m_session);
         if (m_ok)
             wxMessageDialog(m_panel, wxString::Format(_L("The printer logs were saved to\n%s"), wxString::FromUTF8(m_target)),
@@ -698,6 +727,7 @@ public:
 
 private:
     MakerbotDevicePanel*           m_panel;
+    uint64_t                       m_generation = 0; // UI generation at the start
     std::unique_ptr<PrintHost>     m_host;
     std::shared_ptr<KaitenSession> m_session;
     std::string                    m_target;
@@ -714,7 +744,7 @@ public:
                    std::unique_ptr<PrintHost> host,
                    std::shared_ptr<KaitenSession> session,
                    std::string local_path)
-        : m_panel(panel), m_host(std::move(host)), m_session(std::move(session)),
+        : m_panel(panel), m_generation(panel ? panel->m_ui_generation : 0), m_host(std::move(host)), m_session(std::move(session)),
           m_local_path(std::move(local_path))
     {}
 
@@ -737,6 +767,9 @@ public:
     void finalize(bool canceled, std::exception_ptr& eptr) override {
         eptr = nullptr;
         if (canceled || !m_panel) return;
+        // A job of the printer shown before the last UI rebuild: its session
+        // belongs to that printer and must not come back to this panel.
+        if (m_generation != m_panel->m_ui_generation) return;
         m_panel->set_kaiten_session(m_session);
         BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: print+upload -> "
             << (m_ok ? "OK" : "FAILED: " + m_error);
@@ -752,6 +785,7 @@ public:
 
 private:
     MakerbotDevicePanel*           m_panel;
+    uint64_t                       m_generation = 0; // UI generation at the start
     std::unique_ptr<PrintHost>     m_host;
     std::shared_ptr<KaitenSession> m_session;
     std::string                    m_local_path;
@@ -888,10 +922,13 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
     // An open session belongs to the PREVIOUS printer - otherwise we would
     // silently keep talking to the old host after a printer switch
     // sprechen.
-    if (m_kaiten_session) {
-        m_kaiten_session->close();
-        m_kaiten_session.reset();
-    }
+    // Closing it here, on the GUI thread, raced a job still reading from it:
+    // cancel the jobs and drop our reference. The session closes with its
+    // last owner; a late job of the old printer finds a new UI generation
+    // and keeps its session to itself.
+    if (m_kaiten_worker)
+        m_kaiten_worker->cancel_all();
+    m_kaiten_session.reset();
     m_capability_checked = false;
     m_process.reset();
 
