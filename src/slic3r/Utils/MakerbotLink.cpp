@@ -1614,10 +1614,13 @@ MakerbotLink::birdwing_authorize(std::string& error_or_token,
 MakerbotLink::BirdwingAuthResult
 MakerbotLink::method_authorize(std::string& error_or_secret, int timeout_s) const
 {
+    // authorize waits up to timeout_s for the user. Everything used after it
+    // is a local copy: nothing here reads a member once the wait is over.
+    const std::string host = m_host;
     KaitenSession session;
     std::string   err;
-    if (!session.connect(m_host, err)) {
-        error_or_secret = "Could not reach the printer at " + m_host + ":" +
+    if (!session.connect(host, err)) {
+        error_or_secret = "Could not reach the printer at " + host + ":" +
                           std::to_string(KAITEN_PLAINTEXT_PORT) + " - " + err;
         return BirdwingAuthResult::ConnectionFailed;
     }
@@ -1631,7 +1634,7 @@ MakerbotLink::method_authorize(std::string& error_or_secret, int timeout_s) cons
         BOOST_LOG_TRIVIAL(info) << "MakerbotLink method_authorize: handshake answered with "
                                 << (r.is_object() ? r.size() : 0) << " fields";
         if (!kaiten::handshake_allows_method(r, type)) {
-            error_or_secret = "The printer at " + m_host + " reports the type \"" + type +
+            error_or_secret = "The printer at " + host + " reports the type \"" + type +
                               "\", not a Method or Method X. Check the printer profile.";
             return BirdwingAuthResult::ConnectionFailed;
         }
@@ -1677,7 +1680,7 @@ MakerbotLink::method_authorize(std::string& error_or_secret, int timeout_s) cons
     session.close();
     // 3. Prove the pairing on a new session, as every later connection does.
     KaitenSession check;
-    if (!check.open_method(m_host, PAIRING_USERNAME, secret, code, err)) {
+    if (!check.open_method(host, PAIRING_USERNAME, secret, code, err)) {
         error_or_secret = "The printer confirmed, but does not accept the pairing: " + err;
         return BirdwingAuthResult::ConnectionFailed;
     }

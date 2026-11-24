@@ -96,16 +96,21 @@ void BirdwingHandshakeDialog::start_auth()
     m_timer.Start(1000);
 
     auto alive = m_alive;  // shared ownership
-    m_thread = std::thread([this, alive] {
+    // The thread is detached when the dialog closes and may wait two more
+    // minutes for the printer. It works on its own copy of the link, and
+    // looks at alive before anything of the dialog: the dialog and the link
+    // it was given may be gone by then.
+    auto link = std::make_shared<MakerbotLink>(m_link);
+    m_thread = std::thread([this, alive, link] {
         std::string result;
-        const auto status = m_link.birdwing_authorize(result, 120);
-        if (!m_stop && *alive) {
-            const bool ok = (status == MakerbotLink::BirdwingAuthResult::Success);
-            wxTheApp->CallAfter([this, alive, ok, result] {
-                if (*alive)            // dialog still alive?
-                    on_auth_result(ok, result);
-            });
-        }
+        const auto status = link->birdwing_authorize(result, 120);
+        if (!*alive)
+            return;
+        const bool ok = (status == MakerbotLink::BirdwingAuthResult::Success);
+        wxTheApp->CallAfter([this, alive, ok, result] {
+            if (*alive)            // dialog still alive?
+                on_auth_result(ok, result);
+        });
     });
 }
 
