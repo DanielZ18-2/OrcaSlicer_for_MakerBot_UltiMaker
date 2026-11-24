@@ -562,6 +562,18 @@ static bool is_ufp_package(const boost::filesystem::path& path)
 
 bool UltiMaker::upload(PrintHostUpload upload_data, ProgressFn prorgess_fn, ErrorFn error_fn, InfoFn info_fn) const
 {
+	// MakerBot / UltiMaker Fork: an UltiMaker prints every file it gets over
+	// the network. POST /api/v1/print_job starts the job, and the print queue
+	// knows no upload without a job either: Cura's ClusterApiClient has no
+	// request that stores a file, its only upload creates a print job
+	// (LocalClusterOutputDevice._startPrintJobUpload). "Upload" would print
+	// all the same, so it is refused before anything is changed or sent.
+	if (upload_data.post_action != PrintHostPostUploadAction::StartPrint) {
+		BOOST_LOG_TRIVIAL(warning) << "UltiMaker: [upload] refused, the printer cannot store a file without printing it";
+		error_fn(_L("UltiMaker printers print every file sent over the network and cannot store it. Use \"Upload and Print\"."));
+		return false;
+	}
+
 	// Preprocess the file so the machine doesn't crash
 	if (is_ufp_package(upload_data.source_path)) {
 		BOOST_LOG_TRIVIAL(info) << "UltiMaker: [upload] .ufp package, sent unchanged.";
