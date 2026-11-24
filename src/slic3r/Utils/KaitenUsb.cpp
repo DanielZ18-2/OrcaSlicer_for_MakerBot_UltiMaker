@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <random>
 #include <set>
@@ -177,6 +178,35 @@ bool kaiten_usb_platform_tested()
 #else
     return false;
 #endif
+}
+
+bool kaiten_usb_makerbot_service_active(const std::string& dir)
+{
+    namespace bfs = boost::filesystem;
+    bfs::path root;
+    if (!dir.empty()) {
+        root = bfs::path(dir);
+    } else {
+#if defined(_WIN32)
+        if (const wchar_t* base = _wgetenv(L"LOCALAPPDATA"))
+            root = bfs::path(base) / "Makerbot" / "makerbot-desktop";
+#elif defined(__APPLE__)
+        root = bfs::path("/tmp/makerbot-usb-daemon");
+#endif
+    }
+    if (root.empty())
+        return false;
+    boost::system::error_code ec;
+    const std::time_t         now = std::time(nullptr);
+    for (bfs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().filename().string().rfind(".mbd-9153-", 0) != 0)
+            continue;
+        const std::time_t touched = bfs::last_write_time(it->path(), ec);
+        if (!ec && now - touched < 10)
+            return true;
+        ec.clear();
+    }
+    return false;
 }
 
 std::string kaiten_usb_udev_rule()

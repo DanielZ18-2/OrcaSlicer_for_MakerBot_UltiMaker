@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <condition_variable>
 #include <fstream>
 #include <mutex>
@@ -580,4 +581,25 @@ TEST_CASE("pairing over USB: read-only pre-check, then add_local_auth", "[Kaiten
         CHECK(line.find(PAIR_CODE) == std::string::npos);
         CHECK(line.find("jemand") == std::string::npos);
     }
+}
+
+TEST_CASE("MakerBot's USB service is recognised by its signal folder", "[KaitenUsb]")
+{
+    namespace bfs = boost::filesystem;
+    std::random_device rd;
+    const bfs::path dir = bfs::temp_directory_path() / ("kaiten-mbd-" + std::to_string(rd()) + "-" + std::to_string(rd()));
+    CHECK_FALSE(kaiten_usb_makerbot_service_active(dir.string())); // no folder at all
+    bfs::create_directories(dir);
+    CHECK_FALSE(kaiten_usb_makerbot_service_active(dir.string()));
+    bfs::create_directories(dir / "something-else");
+    CHECK_FALSE(kaiten_usb_makerbot_service_active(dir.string()));
+    const bfs::path signal = dir / ".mbd-9153-6-23C10006000000000042-50123"; // made-up serial
+    bfs::create_directories(signal);
+    CHECK(kaiten_usb_makerbot_service_active(dir.string()));
+    bfs::last_write_time(signal, std::time(nullptr) - 60); // the service died a minute ago
+    CHECK_FALSE(kaiten_usb_makerbot_service_active(dir.string()));
+    bfs::remove_all(dir);
+#if defined(__linux__)
+    CHECK_FALSE(kaiten_usb_makerbot_service_active()); // MakerBot's software never ran on Linux
+#endif
 }

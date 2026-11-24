@@ -111,7 +111,8 @@ struct KaitenUsbDeviceInfo
 };
 
 // Enumerates kaiten printers on USB. Linux: reads sysfs (no root needed);
-// the roots can be replaced for tests. Other platforms: empty list.
+// the roots can be replaced for tests. Windows: SetupAPI; macOS: the IOKit
+// registry (both ignore the roots). Other platforms: empty list.
 std::vector<KaitenUsbDeviceInfo> kaiten_usb_enumerate(const std::string& sysfs_root = "",
                                                       const std::string& dev_root   = "");
 
@@ -119,6 +120,13 @@ std::vector<KaitenUsbDeviceInfo> kaiten_usb_enumerate(const std::string& sysfs_r
 // whether that transport was ever tried with a printer (Linux only so far).
 bool kaiten_usb_platform_supported();
 bool kaiten_usb_platform_tested();
+
+// MakerBot's own USB service (MakerBot Print) holds the printer exclusively
+// while it runs and touches a folder ".mbd-9153-<pid>-<serial>-<port>" every
+// 2 s: in /tmp/makerbot-usb-daemon on macOS, in
+// %LOCALAPPDATA%\Makerbot\makerbot-desktop on Windows. True if one of them
+// is younger than 10 s. `dir` replaces the folder (tests). Never on Linux.
+bool kaiten_usb_makerbot_service_active(const std::string& dir = "");
 
 // The udev rule that lets the logged-in user open MakerBot USB devices
 // (systemd "uaccess"; the file number must stay below 73), and the shell

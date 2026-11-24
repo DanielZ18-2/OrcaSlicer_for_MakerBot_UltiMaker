@@ -76,6 +76,15 @@ MakerbotUsbWifiDialog::MakerbotUsbWifiDialog(wxWindow* parent)
            "computers, not the USB stick port. Switch the printer on, wait until it has started, then click "
            "\"Search\"."));
     intro->Wrap(56 * em);
+    // Windows and macOS: built from the documentation and the original
+    // software, but not yet run against a printer.
+    wxStaticText* untested = nullptr;
+    if (kaiten_usb_platform_supported() && !kaiten_usb_platform_tested()) {
+        untested = new wxStaticText(this, wxID_ANY,
+            _L("Wi-Fi setup via USB has not been tested on this operating system yet. If it does not work, "
+               "connect the printer with a network cable instead."));
+        untested->Wrap(56 * em);
+    }
 
     auto* device_label = new wxStaticText(this, wxID_ANY, _L("Printer:"));
     m_device     = new wxChoice(this, wxID_ANY);
@@ -130,6 +139,8 @@ MakerbotUsbWifiDialog::MakerbotUsbWifiDialog(wxWindow* parent)
 
     auto* main = new wxBoxSizer(wxVERTICAL);
     main->Add(intro, 0, wxALL | wxEXPAND, em);
+    if (untested)
+        main->Add(untested, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, em);
     main->Add(device_row, 0, wxLEFT | wxRIGHT | wxEXPAND, em);
     main->Add(m_status, 0, wxALL | wxEXPAND, em);
     main->Add(m_commands, 0, wxLEFT | wxRIGHT | wxEXPAND, em);
@@ -410,8 +421,12 @@ void MakerbotUsbWifiDialog::on_open_failed(KaitenUsbTransport::OpenError kind, c
         show_commands(from_u8(kaiten_usb_udev_commands() + "\n# " + kaiten_usb_group_commands()));
 #endif
     } else if (kind == E::Busy) {
-        set_status(_L("The printer is in use by another program, for example the printing system. Wait a moment "
-                      "and click \"Search\" again."), true);
+        if (kaiten_usb_makerbot_service_active())
+            set_status(_L("MakerBot's USB service is using the printer. Quit MakerBot Print and its USB service, "
+                          "unplug the USB cable and plug it in again, then click \"Search\" again."), true);
+        else
+            set_status(_L("The printer is in use by another program, for example the printing system. Wait a moment "
+                          "and click \"Search\" again."), true);
     } else if (kind == E::Gone) {
         set_status(_L("The USB connection to the printer was lost."), true);
     } else {
