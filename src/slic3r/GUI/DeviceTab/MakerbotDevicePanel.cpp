@@ -854,6 +854,7 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
             bot_type = opt->value;
         m_kaiten_method = m_category == MBDeviceCategory::Lava &&
                           kaiten::channel_for(flavor, bot_type) == kaiten::Channel::Method;
+        m_sketch        = bot_type.rfind("sketch", 0) == 0;
     }
 
     // Clear existing UI elements to prevent stacking during printer switch
@@ -894,7 +895,10 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
     m_capability_checked = false;
     m_process.reset();
 
-    const bool is_networked = (m_category != MBDeviceCategory::Legacy);
+    // A Lava printer without the kaiten path (Sketch family, Method XL) gets
+    // the static page with a note on how its file gets to it.
+    const bool is_networked = m_category != MBDeviceCategory::Legacy &&
+                              (m_category != MBDeviceCategory::Lava || m_kaiten_method);
 
     // Network printer families: two-column layout.
     //   LEFT  = camera (large), RIGHT = status + Z-offset + control.
@@ -1257,10 +1261,16 @@ void MakerbotDevicePanel::build_legacy_static_info_section() {
         wxString::Format(_L("Model: %s"), model.c_str()));
     auto* lbl_ext = new wxStaticText(this, wxID_ANY,
         wxString::Format(_L("Extruders: %d"), extruders));
-    auto* lbl_note = new wxStaticText(this, wxID_ANY,
-        _L("This printer connects via USB/serial only. Live status, camera and\n"
+    wxString note = _L("This printer connects via USB/serial only. Live status, camera and\n"
            "remote control are not available for this generation - use your\n"
-           "printer's own display panel."));
+           "printer's own display panel.");
+    if (m_category == MBDeviceCategory::Lava)
+        note = m_sketch ? _L("MakerBot Sketch printers take prints from MakerBot's cloud or from a USB stick, "
+                             "not from Orca over the network. Export the .makerbot file and copy it to a USB stick.")
+                        : _L("Orca cannot send prints to this printer over the network yet. Export the "
+                             ".makerbot file and copy it to a USB stick for the printer.");
+    auto* lbl_note = new wxStaticText(this, wxID_ANY, note);
+    lbl_note->Wrap(FromDIP(480));
 
     info_sizer->Add(lbl_model, 0, wxALL, FromDIP(2));
     info_sizer->Add(lbl_ext, 0, wxALL, FromDIP(2));

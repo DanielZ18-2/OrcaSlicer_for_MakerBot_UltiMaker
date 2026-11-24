@@ -775,7 +775,8 @@ MakerbotLink::MakerbotLink(DynamicPrintConfig* config)
         std::string bot_type;
         if (const auto* opt = config->option<ConfigOptionString>("makerbot_bot_type"))
             bot_type = opt->value;
-        m_channel = kaiten::channel_for(flavor, bot_type);
+        m_channel  = kaiten::channel_for(flavor, bot_type);
+        m_bot_type = bot_type;
     }
     if (m_port == LAVA_PORT || m_port == SSL_PORT_BIRDWING) {
         m_port        = SSL_PORT_BIRDWING;
@@ -1753,6 +1754,17 @@ bool MakerbotLink::upload(PrintHostUpload upload_data,
 {
     std::string err;
 
+    if (m_channel == kaiten::Channel::None) {
+        // No network path: say how the file reaches the printer instead of
+        // trying a channel it does not have.
+        if (m_bot_type.rfind("sketch", 0) == 0)
+            err_fn("MakerBot Sketch printers take prints from MakerBot's cloud or from a USB stick, "
+                   "not from Orca over the network. Export the .makerbot file and copy it to a USB stick.");
+        else
+            err_fn("Orca cannot send prints to this printer over the network. Export the file and copy "
+                   "it to a USB stick or SD card for the printer.");
+        return false;
+    }
     if (m_is_birdwing) {
         // GEAENDERT (Daniel 2026-06-28): KEIN Vorab-Upload mehr. Der Upload
         // should run only AFTER the build-plate confirmation in the Device tab,

@@ -102,6 +102,7 @@ private:
     // A Method or Method X: Lava, but on the kaiten path like a Birdwing
     // (MakerbotLink kaiten::Channel::Method). Not tested on a printer.
     bool m_kaiten_method = false;
+    bool m_sketch        = false; // Sketch family: prints via the MakerBot cloud or a USB stick
 
     // Raised on every UI rebuild. A background job records the value it
     // started with and drops its result in finalize() once the value has

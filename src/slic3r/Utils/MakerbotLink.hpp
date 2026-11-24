@@ -321,6 +321,7 @@ private:
     std::string m_birdwing_code;  // for token refresh on reconnection
     bool        m_is_birdwing { false };
     kaiten::Channel m_channel { kaiten::Channel::Birdwing };
+    std::string     m_bot_type; // makerbot_bot_type of the profile, for messages
     int         m_port        { LAVA_PORT };
 
     // Pairing a Method over kaiten 9999: handshake (read), authorize, which
