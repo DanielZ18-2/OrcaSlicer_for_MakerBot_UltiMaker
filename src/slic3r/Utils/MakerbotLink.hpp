@@ -308,11 +308,6 @@ public:
     // did not ask in time or refused; it then waits for its own knob.
     bool clear_build_plate(KaitenSession& session, int timeout_s = 15) const;
 
-
-    // Also try Desktop 3.10 HTTPS auth (port 443) as fallback
-    BirdwingAuthResult birdwing_authorize_https(std::string& error_or_token,
-                                                 int          timeout_s = 120) const;
-
 private:
     std::string m_host;
     std::string m_access_token;   // old format (only if no refresh possible)

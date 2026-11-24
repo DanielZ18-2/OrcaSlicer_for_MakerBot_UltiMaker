@@ -22,6 +22,7 @@
 #endif
 #include "Http.hpp"
 #include "libslic3r/Utils.hpp"
+#include "slic3r/GUI/I18N.hpp"
 
 #include <boost/asio.hpp>
 #include <boost/asio/ssl.hpp>
@@ -1758,11 +1759,11 @@ bool MakerbotLink::upload(PrintHostUpload upload_data,
         // No network path: say how the file reaches the printer instead of
         // trying a channel it does not have.
         if (m_bot_type.rfind("sketch", 0) == 0)
-            err_fn("MakerBot Sketch printers take prints from MakerBot's cloud or from a USB stick, "
-                   "not from Orca over the network. Export the .makerbot file and copy it to a USB stick.");
+            err_fn(_L("MakerBot Sketch printers take prints from MakerBot's cloud or from a USB stick, "
+                      "not from Orca over the network. Export the .makerbot file and copy it to a USB stick."));
         else
-            err_fn("Orca cannot send prints to this printer over the network. Export the file and copy "
-                   "it to a USB stick or SD card for the printer.");
+            err_fn(_L("Orca cannot send prints to this printer over the network. Export the file and copy "
+                      "it to a USB stick or SD card for the printer."));
         return false;
     }
     if (m_is_birdwing) {

@@ -401,4 +401,5 @@ src/slic3r/GUI/DeviceTab/MakerbotDevicePanel.cpp
 src/slic3r/GUI/BirdwingHandshakeDialog.cpp
 src/slic3r/GUI/MakerbotDiscoveryDialog.cpp
 src/slic3r/GUI/MakerbotUsbWifiDialog.cpp
+src/slic3r/Utils/MakerbotLink.cpp
 src/slic3r/GUI/ColorAssignDialog.cpp

@@ -39573,6 +39573,9 @@ msgstr ""
 msgid "The network cable is still plugged in. Unplug it so that the printer uses Wi-Fi."
 msgstr ""
 
+msgid "Orca cannot send prints to this printer over the network. Export the file and copy it to a USB stick or SD card for the printer."
+msgstr ""
+
 msgid "Assign the model's colours"
 msgstr ""
 

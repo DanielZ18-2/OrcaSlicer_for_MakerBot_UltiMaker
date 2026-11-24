@@ -39333,6 +39333,9 @@ msgstr "Dieser Computer erreicht den Drucker unter %s nicht. Ist der Computer im
 msgid "The network cable is still plugged in. Unplug it so that the printer uses Wi-Fi."
 msgstr "Das Netzwerkkabel steckt noch. Ziehen Sie es ab, damit der Drucker das WLAN verwendet."
 
+msgid "Orca cannot send prints to this printer over the network. Export the file and copy it to a USB stick or SD card for the printer."
+msgstr "Orca kann an diesen Drucker nicht über das Netzwerk senden. Exportieren Sie die Datei und kopieren Sie sie für den Drucker auf einen USB-Stick oder eine SD-Karte."
+
 msgid "Assign the model's colours"
 msgstr "Farben des Modells zuordnen"
 
