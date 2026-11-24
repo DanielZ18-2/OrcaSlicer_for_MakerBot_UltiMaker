@@ -5,22 +5,24 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Thank you for using Orca Slicer and wanting to report a bug.**
+        **Thank you for testing this build and reporting a bug.**
+
+        This is the **unofficial OrcaSlicer fork for MakerBot & UltiMaker**, not OrcaSlicer itself. Please report its problems here, not to the OrcaSlicer project, which did not ship this build.
         
         Please note that this is not the place to make feature requests or ask for help.
-        For this, please use the [Feature request](https://github.com/OrcaSlicer/OrcaSlicer/issues/new?assignees=&labels=&projects=&template=feature_request.yml) issue type or you can discuss your idea on our [Discord server](https://discord.gg/P4VE9UY9gJ) with others.
+        For this, please use the [Feature request](https://github.com/DanielZ18-2/Orca-UltiMaker/issues/new?template=feature_request.yml) issue type. A report from a printer you own, working or not, goes into a [Test report](https://github.com/DanielZ18-2/Orca-UltiMaker/issues/new?template=test_report.yml).
         
-        If Orca Slicer closes on its own, freezes or stops responding, please use the [Crash report](https://github.com/OrcaSlicer/OrcaSlicer/issues/new?assignees=&labels=&projects=&template=crash_report.yml) form instead. It asks for the logs a crash needs.
+        If Orca Slicer closes on its own, freezes or stops responding, please use the [Crash report](https://github.com/DanielZ18-2/Orca-UltiMaker/issues/new?template=crash_report.yml) form instead. It asks for the logs a crash needs.
         
         Before filing, please check if the issue already exists (either open or closed) by using the search bar on the issues page. If it does, comment there. Even if it's closed, we can reopen it based on your comment.
   - type: checkboxes
     attributes:
-      label: Is this issue reproducible in the latest nightly build?
+      label: Have you read the known limitations of your build?
       description: >
-        Please verify this issue still happens in the latest nightly build first. It may already be fixed there:
-        [Nightly builds](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/nightly-builds).
+        The release notes of each test build list what is known not to work and what has not been tested:
+        [Releases](https://github.com/DanielZ18-2/Orca-UltiMaker/releases).
       options:
-        - label: I have checked the latest nightly build and the issue is still reproducible
+        - label: I have read the known limitations in the release notes of the build I use
           required: true
   - type: checkboxes
     attributes:
@@ -33,8 +35,8 @@ body:
     id: version
     attributes:
       label: OrcaSlicer Version
-      description: Which version of Orca Slicer are you running? You can see the full version in `Help` -> `About Orca Slicer`.
-      placeholder: e.g. 2.5.0
+      description: Which build are you running? `Help` -> `About Orca Slicer` shows the fork's version, the OrcaSlicer release it is based on, and the build.
+      placeholder: e.g. 2026.12.0, OrcaSlicer 2.5.2, build 1a2b3c4
     validations:
       required: true
   - type: input
@@ -42,7 +44,7 @@ body:
     attributes:
       label: Regression compared to a previous version
       description: Did it work in a previous version?
-      placeholder: e.g. 2.3.2
+      placeholder: e.g. 2026.9.0-test2
     validations:
       required: false
   - type: dropdown
@@ -81,7 +83,7 @@ body:
     attributes:
       label: Printer
       description: Which printer was selected
-      placeholder: Voron 2.4/VzBot/Prusa MK4/Bambu Lab X1 series/Bambu Lab P1P/...
+      placeholder: e.g. MakerBot Replicator Z18 / Replicator 2X with Sailfish / Method X / UltiMaker S5 ...
     validations:
       required: true
   - type: textarea

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Community Support (Discord channel)
-    url: https://discord.gg/P4VE9UY9gJ
-    about: Please ask and answer support "how do I?"questions here.
-  - name: Discussion Forum
-    url: https://github.com/OrcaSlicer/OrcaSlicer/discussions
-    about: Please raise ideas and feature suggestions here.
+  - name: Known limitations of the current test build
+    url: https://github.com/DanielZ18-2/Orca-UltiMaker/releases
+    about: The release notes of each build list what is known not to work and what has not been tested. Please read them before you report.
+  - name: Calibration guide for MakerBot and UltiMaker printers
+    url: https://github.com/DanielZ18-2/Orca-UltiMaker/blob/main/doc/Calibration_MakerBot_UltiMaker.md
+    about: Which of OrcaSlicer's calibrations work on which printer, and in which order.

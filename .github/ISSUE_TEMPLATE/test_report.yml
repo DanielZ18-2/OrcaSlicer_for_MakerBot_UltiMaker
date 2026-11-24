@@ -1,0 +1,82 @@
+name: 🧪 Test report (printer)
+description: You printed, sent or calibrated with this build on a MakerBot or UltiMaker printer - whether it worked or not
+labels: ["test report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Thank you for testing on real hardware.** Most models in this fork are built from vendor firmware, Cura and MakerBot Print and have never been printed on. A report that something works is as useful as one that it does not.
+
+        This is the **unofficial OrcaSlicer fork for MakerBot & UltiMaker**, not OrcaSlicer itself. If something went wrong and you can describe how to make it happen again, a [Bug report](https://github.com/DanielZ18-2/Orca-UltiMaker/issues/new?template=bug_report.yml) is the better form.
+  - type: input
+    id: printer
+    attributes:
+      label: Printer
+      description: Model, and the nozzle or extruder fitted.
+      placeholder: e.g. MakerBot Replicator Z18 with Smart Extruder+ / UltiMaker S5 with AA 0.4 and BB 0.4
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Printer firmware
+      description: As shown on the printer. For the Replicator 2X and its relatives, Sailfish or stock firmware and its version.
+      placeholder: e.g. 2.6.3 / Sailfish 7.7
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Build
+      description: "`Help` -> `About Orca Slicer` shows the fork's version, the OrcaSlicer release it is based on, and the build."
+      placeholder: e.g. 2026.12.0, OrcaSlicer 2.5.2, build 1a2b3c4
+    validations:
+      required: true
+  - type: dropdown
+    id: os_type
+    attributes:
+      label: "Operating System (OS)"
+      multiple: true
+      options:
+        - Linux
+        - macOS
+        - Windows
+    validations:
+      required: true
+  - type: checkboxes
+    id: tested
+    attributes:
+      label: What did you test?
+      options:
+        - label: Slicing and exporting the file (.makerbot, .x3g, .ufp or .gcode)
+        - label: Sending to the printer over the network
+        - label: Printing from a USB stick or SD card
+        - label: The Device tab (status, camera, controls)
+        - label: A calibration from the Calibration menu
+        - label: Setting up Wi-Fi over USB
+  - type: textarea
+    id: profiles
+    attributes:
+      label: Profiles used
+      description: Printer, filament and process profile, and any setting you changed.
+      placeholder: |
+        Printer: MakerBot Replicator Z18 0.4 nozzle
+        Filament: Generic PLA @MakerBot Replicator Z18
+        Process: 0.20mm Standard @MakerBot Replicator Z18 0.4 nozzle
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: What worked, what did not, and how the print looked. Photos help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: |
+        Drag the project file (.3mf) and the sliced file into this field. A zip with the logs comes from `Help` -> `Troubleshoot Center` -> `Pack`.
+    validations:
+      required: false
