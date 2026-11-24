@@ -102,6 +102,8 @@ TEST_CASE("A Birdwing print becomes a .makerbot archive with a toolpath and its 
     // The temperature of the plate curr_bed_type names, for the layers after the first.
     CHECK(meta.at("platform_temperature").get<int>() == 60);
     CHECK(meta.at("num_z_layers").get<int>() == 50);
+    // One extruder, one filament: the toolpath changes no toolhead.
+    CHECK(meta.at("num_tool_changes").get<int>() == 0);
     // The G-code has its origin in the corner of the plate, the printer in the
     // middle: the cube in the middle of the plate lies around 0, 0.
     const nlohmann::json &box = meta.at("bounding_box");

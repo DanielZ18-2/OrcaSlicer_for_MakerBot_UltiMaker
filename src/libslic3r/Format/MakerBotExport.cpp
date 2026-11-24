@@ -545,6 +545,7 @@ static nlohmann::json build_birdwing_meta(
     const BBox&         bbox,
     double              total_extrusion,
     int                 command_count,
+    int                 tool_changes,
     const std::string&  project_name)
 {
     // Same separator problem as in the Lava branch: a dual-head
@@ -597,7 +598,10 @@ static nlohmann::json build_birdwing_meta(
     meta["materials"]                = nlohmann::json::array({mat_up});
     meta["model_counts"]             = nlohmann::json::array({nlohmann::json{{"count",1},{"name","instance0"}}});
     meta["name"]                     = project_name;
-    meta["num_tool_changes"]         = 0; // TODO: not yet tracked - needs actual T0/T1 tool-change counting from the gcode (single-extruder prints are correctly 0; multi-material prints will under-report)
+    // The change_toolhead commands the converter wrote. A Birdwing machine
+    // has one extruder, so this is 0 unless the G-code switched filaments.
+    // MakerBot Print does not require the field and Cura does not write it.
+    meta["num_tool_changes"]         = tool_changes;
     meta["num_z_layers"]             = h.num_layers;
     meta["num_z_transitions"]        = h.num_layers > 0 ? h.num_layers + 1 : 0;
     meta["platform_temperature"]     = h.bed_temperature; // was: hardcoded 0
@@ -1354,7 +1358,7 @@ static bool pack_makerbot_birdwing(const std::string& gcode_path,
 
     const nlohmann::json meta = build_birdwing_meta(
         config, bot_type, header, bbox,
-        header.total_filament_mm, command_count, project_name);
+        header.total_filament_mm, command_count, tp_stats.tool_changes, project_name);
 
     // 6. Pack ZIP archive
     std::vector<std::pair<std::string, std::string>> entries;
