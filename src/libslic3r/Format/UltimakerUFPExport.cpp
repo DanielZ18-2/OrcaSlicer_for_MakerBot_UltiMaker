@@ -1,6 +1,8 @@
 #include "UltimakerUFPExport.hpp"
 #include "GCodeArchiveUtils.hpp"
 
+#include <miniz.h>
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -422,6 +424,71 @@ static std::string build_ufp_model_rels_xml()
     return xml.str();
 }
 
+// The parts of a .ufp under the names Cura gives them, with a leading slash
+// ("/3D/model.gcode"). Cura writes the package through libCharon
+// (OpenPackagingConvention.py), whose part names keep the slash, and libCharon
+// reads a package back only under such names: _readRels opens every .rels
+// part as "/" + its name, UltimakerFormatPackage looks up "/3D/model.gcode".
+// A package without the slash fails there at once (KeyError "There is no item
+// named '/_rels/.rels'"), and libCharon is the file metadata service of the
+// UltiMaker printers (service/charon.service, WantedBy=griffin.target).
+// miniz refuses a leading slash (mz_zip_writer_validate_archive_name), so each
+// part goes in under a '#' of the same length, which then becomes '/' in the
+// local header and in the central directory; a name is not part of the CRC.
+// The file is written through boost::nowide, so a path with umlauts works on
+// Windows as well (miniz opens a path with fopen).
+static bool write_ufp_archive(const std::string& out_path,
+                              const std::vector<std::pair<std::string, std::string>>& entries)
+{
+    mz_zip_archive zip;
+    mz_zip_zero_struct(&zip);
+    if (!mz_zip_writer_init_heap(&zip, 0, 0))
+        return false;
+    for (const auto& e : entries)
+        if (!mz_zip_writer_add_mem(&zip, ("#" + e.first).c_str(), e.second.data(), e.second.size(), MZ_DEFAULT_COMPRESSION)) {
+            mz_zip_writer_end(&zip);
+            return false;
+        }
+    void*      heap      = nullptr;
+    size_t     heap_size = 0;
+    const bool finalized = mz_zip_writer_finalize_heap_archive(&zip, &heap, &heap_size) != 0;
+    mz_zip_writer_end(&zip);
+    if (!finalized || heap == nullptr)
+        return false;
+    std::string bytes(static_cast<const char*>(heap), heap_size);
+    mz_free(heap);
+
+    mz_zip_archive reader;
+    mz_zip_zero_struct(&reader);
+    if (!mz_zip_reader_init_mem(&reader, bytes.data(), bytes.size(), 0))
+        return false;
+    const mz_uint count = mz_zip_reader_get_num_files(&reader);
+    bool          named = count == entries.size();
+    for (mz_uint i = 0; i < count && named; ++i) {
+        mz_zip_archive_file_stat st;
+        if (!mz_zip_reader_file_stat(&reader, i, &st)) {
+            named = false;
+            break;
+        }
+        // The name follows the 30 byte local file header and the 46 byte
+        // central directory header (ZIP APPNOTE 4.3.7 and 4.3.12).
+        const size_t at[2] = {size_t(st.m_local_header_ofs) + 30,
+                              size_t(reader.m_central_directory_file_ofs + st.m_central_dir_ofs) + 46};
+        for (const size_t o : at)
+            if (o < bytes.size() && bytes[o] == '#')
+                bytes[o] = '/';
+            else
+                named = false;
+    }
+    mz_zip_reader_end(&reader);
+    if (!named)
+        return false;
+    boost::nowide::ofstream out(out_path, std::ios::binary | std::ios::trunc);
+    out.write(bytes.data(), std::streamsize(bytes.size()));
+    out.close();
+    return bool(out);
+}
+
 // -- Public entry point -------------------------------------------------------
 
 std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& config)
@@ -514,7 +581,7 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
         entries.emplace_back("Metadata/thumbnail.png",     thumb->png_bytes);
     }
 
-    if (!write_zip_archive(archive_path, entries)) {
+    if (!write_ufp_archive(archive_path, entries)) {
         BOOST_LOG_TRIVIAL(error) << "UltimakerUFPExport: failed to write UFP archive: " << archive_path;
         if (used_temp_source) {
             try { fs::rename(gcode_source, gcode_path); } catch (...) {}

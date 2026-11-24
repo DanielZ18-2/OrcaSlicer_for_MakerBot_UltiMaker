@@ -16,6 +16,7 @@
 #include <sstream>
 
 #include <boost/algorithm/string.hpp>
+#include <boost/nowide/fstream.hpp>
 
 namespace Slic3r {
 namespace GCodeArchiveUtils {
@@ -102,7 +103,8 @@ std::string base64_decode(const std::string& input)
 std::vector<ExtractedThumbnail> extract_gcode_thumbnails(const std::string& gcode_path)
 {
     std::vector<ExtractedThumbnail> out;
-    std::ifstream gf(gcode_path);
+    // boost::nowide: the path is UTF-8, also on Windows (umlauts in a user name).
+    boost::nowide::ifstream gf(gcode_path);
     if (!gf.is_open()) return out;
 
     const std::regex begin_re(R"(^;\s*thumbnail\s+begin\s+(\d+)x(\d+)\s+\d+)", std::regex::icase);
