@@ -43,5 +43,6 @@
 	"initial_layer_acceleration": "250",
 	"initial_layer_travel_acceleration": "1000",
 	"top_surface_acceleration": "500",
-	"initial_layer_infill_speed": "15"
+	"initial_layer_infill_speed": "15",
+	"prime_tower_width": "20"
 }
