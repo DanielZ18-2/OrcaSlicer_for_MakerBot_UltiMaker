@@ -204,6 +204,46 @@ TEST_CASE("An S-line print becomes a .ufp package that starts with the Griffin h
 
         const nlohmann::json slicemetadata = nlohmann::json::parse(entries.at("/Cura/slicemetadata.json"));
         CHECK_THAT(slicemetadata.at("layer_height").get<double>(), WithinAbs(0.4, 1e-6));
+        // "material" as in Cura's slice metadata: per extruder, length in m.
+        const nlohmann::json &material = slicemetadata.at("material");
+        REQUIRE(material.at("length").size() == 1);
+        CHECK(material.at("length").at(0).get<double>() > 0.);
+        CHECK(material.at("length").at(0).get<double>() < 100.);
+        CHECK(material.at("weight").size() == 1);
+
+        // Cura's global metadata, related from the package root: the
+        // objects of the print, here the one cube.
+        REQUIRE(entries.count("/Metadata/UFP_Global.json") == 1);
+        const nlohmann::json ufp_global = nlohmann::json::parse(entries.at("/Metadata/UFP_Global.json"));
+        CHECK(ufp_global.at("metadata").at("objects").size() == 1);
+        CHECK(entries.at("/_rels/.rels").find("Target=\"/Metadata/UFP_Global.json\"") != std::string::npos);
+    }
+}
+
+// Cura names the material of each extruder by its GUID. The fork's generic
+// 2.85 mm filaments are UltiMaker's generic materials (fdm_materials);
+// others get no GUID.
+TEST_CASE("A generic 2.85 mm filament names its UltiMaker material in the Griffin header", "[UltimakerUFPExport]")
+{
+    const auto [type, diameter, guid] = GENERATE(table<std::string, std::string, std::string>({
+        {"PLA", "2.85", "506c9f0d-e3aa-4bd4-b2d2-23e2425b1aa9"},
+        {"PA-CF", "2.85", "bd66b243-9d50-4e12-bfc3-51c874fca16a"},
+        {"CoPE", "2.85", ""},
+        {"PLA", "1.75", ""},
+    }));
+    DYNAMIC_SECTION("filament_type " << type << ", diameter " << diameter) {
+        ScopedTemporaryDir dir;
+        const std::string  gcode_path = (dir.path() / "cube.gcode").string();
+        Print              print;
+        Model              model;
+        slice_cube(print, model,
+                   ultimaker_config({{"gcode_flavor", "griffin"}, {"printer_model", "UltiMaker S5"},
+                                     {"filament_vendor", "Generic"}, {"filament_type", type},
+                                     {"filament_diameter", diameter}}),
+                   gcode_path);
+        const std::map<std::string, std::string> entries =
+            Test::zip_entries(UltimakerUFPExport::pack_to_archive(gcode_path, print.config()));
+        CHECK(header_value(griffin_header(entries), "EXTRUDER_TRAIN.0.MATERIAL.GUID") == guid);
     }
 }
 

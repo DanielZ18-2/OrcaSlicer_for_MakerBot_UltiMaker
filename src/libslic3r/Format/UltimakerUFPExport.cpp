@@ -66,6 +66,12 @@ struct GriffinSourceData
     bool   has_extrusion_box = false;
     double box_min[3] = {0., 0., 0.};
     double box_max[3] = {0., 0., 0.};
+    // Per extruder from the footer: "filament used [mm]", "filament used [g]"
+    // and "filament cost", for the slice metadata.
+    std::vector<double> length_mm, weight_g, cost;
+    // The objects of the print, once per instance, from the label lines
+    // "; printing object <name> id:<id> copy <n>" (gcode_label_objects).
+    std::vector<std::string> objects;
 };
 
 // Splits "245,240" or "9.36, 9.10" into a list. Orca writes multi-value
@@ -123,6 +129,7 @@ static GriffinSourceData parse_griffin_source_data(const std::string& gcode_path
         d.has_extrusion_box = true;
     };
 
+    std::vector<std::string> instances; // " id:<id> copy <n>" of the objects seen
     std::string line;
     while (std::getline(gf, line)) {
         // -- G0/G1: filament and the box of the extruding moves ----------
@@ -158,6 +165,17 @@ static GriffinSourceData parse_griffin_source_data(const std::string& gcode_path
             for (int i = 0; i < 4; ++i)
                 if (has[i])
                     pos[i] = v[i];
+            continue;
+        }
+
+        // -- Object labels: the names for UFP_Global.json ----------------
+        if (line.rfind("; printing object ", 0) == 0) {
+            const std::string rest = line.substr(18);
+            const size_t      at   = rest.rfind(" id:");
+            if (at != std::string::npos && std::find(instances.begin(), instances.end(), rest.substr(at)) == instances.end()) {
+                instances.push_back(rest.substr(at));
+                d.objects.push_back(rest.substr(0, at));
+            }
             continue;
         }
 
@@ -216,8 +234,38 @@ static GriffinSourceData parse_griffin_source_data(const std::string& gcode_path
             d.volume_used_mm3.clear();
             for (double v : lst) d.volume_used_mm3.push_back(v * 1000.0);
         }
+        else if (key == "filament used [mm]") d.length_mm = parse_double_list(val);
+        else if (key == "filament used [g]")  d.weight_g  = parse_double_list(val);
+        else if (key == "filament cost")      d.cost      = parse_double_list(val);
     }
     return d;
+}
+
+// The GUID of the generic UltiMaker material that filament i is, for
+// EXTRUDER_TRAIN.<n>.MATERIAL.GUID as CuraEngine writes it (gcodeExport.cpp,
+// getFileHeader). From Ultimaker/fdm_materials 5.14.0 (CC0),
+// generic_<material>.xml.fdm_material, all 2.85 mm. Only for the fork's
+// "Generic" filaments of 2.85 mm whose type has a counterpart there; CoPE
+// (CPE is not shown to be the same), other vendors and 1.75 mm get none.
+static const char* generic_material_guid(const PrintConfig& config, size_t i)
+{
+    static const std::pair<const char*, const char*> guids[] = {
+        {"PLA", "506c9f0d-e3aa-4bd4-b2d2-23e2425b1aa9"},   {"ABS", "60636bb4-518f-42e7-8237-fe77b194ebe0"},
+        {"ASA", "50361850-7d30-404d-943e-a3166dc11be2"},   {"PETG", "1cbfaeb3-1906-4b26-b2e7-6f777a8c197a"},
+        {"PA", "28fb4162-db74-49e1-9008-d05f1e8bef5c"},    {"PP", "aa22e9c7-421f-4745-afc2-81851694394a"},
+        {"PVA", "86a89ceb-4159-47f6-ab97-e9953803d70f"},   {"TPU", "1d52b2be-a3a2-41de-a8b1-3bcdb5618695"},
+        {"BVOH", "9d9527bf-7087-4f67-9fac-c79bb5816795"},  {"PA-CF", "bd66b243-9d50-4e12-bfc3-51c874fca16a"},
+    };
+    if (i >= config.filament_type.values.size() || i >= config.filament_vendor.values.size() ||
+        i >= config.filament_diameter.values.size())
+        return nullptr;
+    if (!boost::algorithm::iequals(config.filament_vendor.values[i], "Generic") ||
+        std::abs(config.filament_diameter.values[i] - 2.85) > 0.1)
+        return nullptr;
+    for (const auto& [type, guid] : guids)
+        if (config.filament_type.values[i] == type)
+            return guid;
+    return nullptr;
 }
 
 // -- Griffin-Header (von libCharon zwingend verlangt) ------------------------
@@ -362,6 +410,8 @@ static std::string build_griffin_header(
             v_i = d.volume_used_mm3[i];
         hdr << ";EXTRUDER_TRAIN." << i << ".INITIAL_TEMPERATURE:" << t_i << "\n";
         hdr << ";EXTRUDER_TRAIN." << i << ".MATERIAL.VOLUME_USED:" << v_i << "\n";
+        if (const char* guid = generic_material_guid(config, i))
+            hdr << ";EXTRUDER_TRAIN." << i << ".MATERIAL.GUID:" << guid << "\n";
         hdr << ";EXTRUDER_TRAIN." << i << ".NOZZLE.DIAMETER:" << nozzle_d[i] << "\n";
     }
     hdr << ";END_OF_HEADER\n";
@@ -392,6 +442,9 @@ static std::string build_ufp_root_rels_xml()
     xml << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     xml << "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n";
     xml << "  <Relationship Id=\"rel0\" Type=\"http://schemas.ultimaker.org/package/2018/relationships/gcode\" Target=\"/3D/model.gcode\"/>\n";
+    // The package's global metadata, as libCharon relates it
+    // (OpenPackagingConvention.py, _writeMetadata: opc_metadata).
+    xml << "  <Relationship Id=\"rel1\" Type=\"http://schemas.ultimaker.org/package/2018/relationships/opc_metadata\" Target=\"/Metadata/UFP_Global.json\"/>\n";
     xml << "</Relationships>\n";
     return xml.str();
 }
@@ -563,19 +616,38 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
     const ExtractedThumbnail* thumb = choose_best_thumbnail(thumbnails, 320, 320);
     if (!thumb && !thumbnails.empty()) thumb = &thumbnails.front();
 
+    // "material" in the form of Cura's slice metadata (cura/API/Interface/
+    // Settings.py, getSliceMetadata): per extruder the length in m, the
+    // weight in g and the cost. Cura's "global" and "extruder_<n>" hold
+    // Cura's own setting names and stay out.
+    nlohmann::json lengths = nlohmann::json::array(), weights = nlohmann::json::array(), costs = nlohmann::json::array();
+    for (double mm : data.length_mm) lengths.push_back(mm / 1000.0);
+    for (double g : data.weight_g) weights.push_back(g);
+    for (double c : data.cost) costs.push_back(c);
+    if (lengths.empty()) lengths.push_back(data.total_filament_mm / 1000.0);
+    if (weights.empty())
+        weights.push_back(extrusion_mass_g(data.total_filament_mm, data.filament_diameter, data.filament_density));
     nlohmann::json slicemeta;
     slicemeta["generator"]         = "OrcaSlicer";
     slicemeta["generator_version"] = SLIC3R_VERSION;
-    slicemeta["material"]          = { {"length_mm", data.total_filament_mm},
-                                        {"weight_g",  extrusion_mass_g(data.total_filament_mm, data.filament_diameter, data.filament_density)} };
+    slicemeta["material"]          = { {"length", lengths}, {"weight", weights}, {"cost", costs} };
     slicemeta["print_time_s"]      = data.duration_s;
     slicemeta["layer_height"]      = data.layer_height;
+
+    // /Metadata/UFP_Global.json: the global metadata libCharon writes for
+    // Cura, the list of the print's objects (UFPWriter.py, _writeObjectList:
+    // "metadata/objects", one {"name": ...} each).
+    nlohmann::json ufp_global;
+    ufp_global["metadata"]["objects"] = nlohmann::json::array();
+    for (const std::string& name : data.objects)
+        ufp_global["metadata"]["objects"].push_back({{"name", name}});
 
     std::vector<std::pair<std::string, std::string>> entries;
     entries.emplace_back("[Content_Types].xml",       build_ufp_content_types_xml(thumb != nullptr));
     entries.emplace_back("_rels/.rels",                build_ufp_root_rels_xml());
     entries.emplace_back("3D/model.gcode",             full_gcode);
     entries.emplace_back("Cura/slicemetadata.json",    slicemeta.dump(4));
+    entries.emplace_back("Metadata/UFP_Global.json",   ufp_global.dump(4, ' ', false, nlohmann::json::error_handler_t::replace));
     if (thumb) {
         entries.emplace_back("3D/_rels/model.gcode.rels", build_ufp_model_rels_xml());
         entries.emplace_back("Metadata/thumbnail.png",     thumb->png_bytes);
