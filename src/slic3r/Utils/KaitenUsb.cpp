@@ -2,6 +2,7 @@
 // See KaitenUsb.hpp for the protocol rules this file keeps.
 
 #include "KaitenUsb.hpp"
+#include "KaitenUsbPlatform.hpp"
 
 #include <boost/asio.hpp>
 #include <boost/filesystem.hpp>
@@ -11,6 +12,7 @@
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <random>
@@ -161,6 +163,15 @@ bool kaiten_usb_is_untested_pid(uint16_t pid)
 
 bool kaiten_usb_platform_supported()
 {
+#if defined(__linux__) || defined(_WIN32)
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool kaiten_usb_platform_tested()
+{
 #if defined(__linux__)
     return true;
 #else
@@ -187,6 +198,38 @@ std::string kaiten_usb_group_commands()
 }
 
 // -- Devices --------------------------------------------------------------------
+
+namespace kaiten_usb_native {
+
+bool parse_windows_path(const std::string& path, uint16_t& pid, std::string& serial_tail)
+{
+    std::string p = path;
+    std::transform(p.begin(), p.end(), p.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    const size_t v = p.find("#vid_23c1&pid_");
+    if (v == std::string::npos || p.size() < v + 18)
+        return false;
+    const std::string hex = p.substr(v + 14, 4);
+    if (!std::all_of(hex.begin(), hex.end(), [](unsigned char c) { return std::isxdigit(c) != 0; }))
+        return false;
+    if (p.size() > v + 18 && p[v + 18] != '#' && p[v + 18] != '&')
+        return false;
+    pid = uint16_t(std::strtoul(hex.c_str(), nullptr, 16));
+    serial_tail.clear();
+    const size_t a = p.find('#', v + 1);
+    if (a == std::string::npos)
+        return true;
+    const size_t      b    = p.find('#', a + 1);
+    const std::string inst = p.substr(a + 1, b == std::string::npos ? std::string::npos : b - a - 1);
+    // Without a serial number Windows makes up an instance id with '&'.
+    if (inst.size() >= 4 && inst.find('&') == std::string::npos) {
+        serial_tail = inst.substr(inst.size() - 4);
+        std::transform(serial_tail.begin(), serial_tail.end(), serial_tail.begin(),
+                       [](unsigned char c) { return char(std::toupper(c)); });
+    }
+    return true;
+}
+
+} // namespace kaiten_usb_native
 
 #if defined(__linux__)
 namespace {
@@ -320,6 +363,10 @@ std::vector<KaitenUsbDeviceInfo> kaiten_usb_enumerate(const std::string& sysfs_r
     }
     std::sort(result.begin(), result.end(),
               [](const KaitenUsbDeviceInfo& a, const KaitenUsbDeviceInfo& b) { return a.locator < b.locator; });
+#elif defined(_WIN32)
+    (void) sysfs_root;
+    (void) dev_root;
+    result = kaiten_usb_native::enumerate();
 #else
     (void) sysfs_root;
     (void) dev_root;
@@ -585,6 +632,8 @@ std::unique_ptr<KaitenUsbTransport> kaiten_usb_make_transport(const KaitenUsbDev
 {
 #if defined(__linux__)
     return std::make_unique<LinuxUsbfsTransport>(dev);
+#elif defined(_WIN32)
+    return kaiten_usb_native::make_transport(dev);
 #else
     (void) dev;
     return nullptr;

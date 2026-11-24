@@ -322,11 +322,20 @@ void MakerbotUsbWifiDialog::on_open_failed(KaitenUsbTransport::OpenError kind, c
 {
     using E = KaitenUsbTransport::OpenError;
     if (kind == E::Permission) {
+#ifdef _WIN32
+        // No user permissions for USB devices on Windows: the driver decides.
+        set_status(wxString::Format(_L("Windows has not loaded a usable driver for this printer (driver: %s). "
+                                       "Unplug the USB cable, wait 10 seconds and plug it in again. If a different "
+                                       "driver was installed for the printer, for example with Zadig, remove it in "
+                                       "the Device Manager so that Windows can load WinUSB."),
+                                    from_u8(error)), true);
+#else
         set_status(_L("The printer was found, but this user may not access it. Run these commands once in a "
                       "terminal (your password is needed), then unplug and reconnect the USB cable and click "
                       "\"Search\" again. Instead, adding yourself to the group \"lp\" also works after logging "
                       "in again (last line)."), true);
         show_commands(from_u8(kaiten_usb_udev_commands() + "\n# " + kaiten_usb_group_commands()));
+#endif
     } else if (kind == E::Busy) {
         set_status(_L("The printer is in use by another program, for example the printing system. Wait a moment "
                       "and click \"Search\" again."), true);
@@ -355,7 +364,7 @@ void MakerbotUsbWifiDialog::open_device(size_t index)
         return;
     }
     if (!dev.accessible) {
-        on_open_failed(KaitenUsbTransport::OpenError::Permission, "");
+        on_open_failed(KaitenUsbTransport::OpenError::Permission, dev.kernel_driver);
         return;
     }
     set_status(kaiten_usb_is_untested_pid(dev.pid)

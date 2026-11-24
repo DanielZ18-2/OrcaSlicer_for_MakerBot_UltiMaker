@@ -6,6 +6,7 @@
 #include <catch2/catch_all.hpp>
 
 #include "slic3r/Utils/KaitenUsb.hpp"
+#include "slic3r/Utils/KaitenUsbPlatform.hpp"
 
 #include <boost/asio.hpp>
 #include <boost/filesystem.hpp>
@@ -492,3 +493,27 @@ TEST_CASE("Birdwing printers are found in sysfs", "[KaitenUsb]")
     bfs::remove_all(base);
 }
 #endif
+
+TEST_CASE("KaitenUsb: Windows device paths", "[KaitenUsb]")
+{
+    using Slic3r::kaiten_usb_native::parse_windows_path;
+    uint16_t    pid = 0;
+    std::string tail;
+    // Made-up instance ids, not of a real printer.
+    CHECK(parse_windows_path("\\\\?\\usb#vid_23c1&pid_0006#23c100aa11bb#{a5dcbf10-6530-11d2-901f-00c04fb951ed}", pid, tail));
+    CHECK(pid == 0x0006);
+    CHECK(tail == "11BB");
+    CHECK(parse_windows_path("\\\\?\\USB#VID_23C1&PID_000B#23C100AA22CC#{28D78FAD-5A12-11D1-AE5B-0000F803A8C2}", pid, tail));
+    CHECK(pid == 0x000B);
+    CHECK(tail == "22CC");
+    CHECK(parse_windows_path("\\\\?\\usb#vid_23c1&pid_0004#5&1a2b3c4d&0&2#{a5dcbf10-6530-11d2-901f-00c04fb951ed}", pid, tail));
+    CHECK(pid == 0x0004);
+    CHECK(tail.empty());
+    CHECK(parse_windows_path("\\\\?\\usb#vid_23c1&pid_000e&mi_00#7&abc&0&0000#{a5dcbf10-6530-11d2-901f-00c04fb951ed}", pid, tail));
+    CHECK(pid == 0x000E);
+    CHECK_FALSE(parse_windows_path("\\\\?\\usb#vid_1234&pid_0006#23c100aa11bb#{x}", pid, tail));
+    CHECK_FALSE(parse_windows_path("\\\\?\\usb#vid_23c1&pid_00zz#23c100aa11bb#{x}", pid, tail));
+    CHECK_FALSE(parse_windows_path("\\\\?\\usb#vid_23c1&pid_00061#a#{x}", pid, tail));
+    CHECK_FALSE(parse_windows_path("\\\\?\\usb#vid_23c1&pid_000", pid, tail));
+    CHECK_FALSE(parse_windows_path("", pid, tail));
+}

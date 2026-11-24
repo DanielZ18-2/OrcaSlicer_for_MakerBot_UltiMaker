@@ -89,7 +89,8 @@ bool        kaiten_usb_is_untested_pid(uint16_t pid);
 struct KaitenUsbDeviceInfo
 {
     std::string   locator;          // Linux: sysfs name, e.g. "1-4.2"
-    std::string   node;             // Linux: /dev/bus/usb/BBB/DDD
+    std::string   node;             // Linux: /dev/bus/usb/BBB/DDD; Windows: device
+                                    // interface path (UTF-8)
     uint16_t      vid { 0 };
     uint16_t      pid { 0 };
     std::string   model;            // kaiten_usb_model_name(pid) or "USB 23C1:XXXX"
@@ -99,9 +100,14 @@ struct KaitenUsbDeviceInfo
     unsigned char ep_in  { 0 };     // bEndpointAddress, direction bit set
     unsigned char ep_out { 0 };
     int           max_packet_out { 512 };
-    std::string   kernel_driver;    // e.g. "usblp", "" when none is bound
+    std::string   kernel_driver;    // Linux: bound kernel driver ("usblp", "" when none);
+                                    // Windows: driver service ("winusb", "usbprint")
     bool          accessible { false }; // this user may open the node read/write
-    bool          usable() const { return interface_number >= 0 && ep_in != 0 && ep_out != 0; }
+    bool          resolve_at_open { false }; // endpoints are looked up when opening
+    bool          usable() const
+    {
+        return interface_number >= 0 && (resolve_at_open || (ep_in != 0 && ep_out != 0));
+    }
 };
 
 // Enumerates kaiten printers on USB. Linux: reads sysfs (no root needed);
@@ -109,8 +115,10 @@ struct KaitenUsbDeviceInfo
 std::vector<KaitenUsbDeviceInfo> kaiten_usb_enumerate(const std::string& sysfs_root = "",
                                                       const std::string& dev_root   = "");
 
-// Whether this build has a USB transport for the current platform.
+// Whether this build has a USB transport for the current platform, and
+// whether that transport was ever tried with a printer (Linux only so far).
 bool kaiten_usb_platform_supported();
+bool kaiten_usb_platform_tested();
 
 // The udev rule that lets the logged-in user open MakerBot USB devices
 // (systemd "uaccess"; the file number must stay below 73), and the shell

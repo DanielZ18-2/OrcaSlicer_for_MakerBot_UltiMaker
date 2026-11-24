@@ -821,6 +821,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/MakerbotLink.hpp
     Utils/KaitenUsb.cpp      # MakerBot / UltiMaker Fork
     Utils/KaitenUsb.hpp
+    Utils/KaitenUsbPlatform.hpp
+    Utils/KaitenUsbWin.cpp
     Utils/BBLCloudServiceAgent.cpp
     Utils/BBLCloudServiceAgent.hpp
     Utils/BBLPrinterAgent.cpp
