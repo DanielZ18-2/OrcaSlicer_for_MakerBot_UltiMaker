@@ -247,13 +247,15 @@ bool UltiMaker::has_auth_creds() const{
 }
 
 
-bool UltiMaker::is_authorized() const{
+bool UltiMaker::is_authorized(bool *timed_out) const{
 
 	BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: is_authorized() checking if creds are valid.");
 
     const char* name = get_name();
 
     bool rtn = false;
+    if (timed_out != nullptr)
+        *timed_out = false;
     auto url = get_base_url() + "/auth/verify";
 
     auto http = Http::get(std::move(url));
@@ -265,7 +267,8 @@ bool UltiMaker::is_authorized() const{
 		if (status == 403 || body == "{\"message\": \"Authorization required.\"}") {
 			rtn = false;
 		}
-
+		if (timed_out != nullptr && is_timeout(error))
+			*timed_out = true;
         })
         .on_complete([&](std::string body, unsigned) {
             // MakerBot / UltiMaker Fork: url was moved into the request above.
@@ -454,6 +457,9 @@ std::string UltiMaker::test_auth() const {
 
 		std::string auth_stat = auth_status();
 		BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: auth_status returned %2%") % name % auth_stat;
+		// MakerBot / UltiMaker Fork: set by is_authorized() below, so that a
+		// timeout there is not reported as invalid credentials.
+		bool verify_timed_out = false;
 
 		if (auth_stat == "timeout") {
 			return GUI::into_u8(timed_out_message());
@@ -462,9 +468,12 @@ std::string UltiMaker::test_auth() const {
 			BOOST_LOG_TRIVIAL(info) << boost::format("%1%: Auth credentials are waiting for user approval at the physical machine.") % name;
 			return _u8L("Authentication credentials are waiting for approval. Please approve access via the dialog box on the printer's screen.");
 
-		} else if (auth_stat == "authorized" && is_authorized()) {
+		} else if (auth_stat == "authorized" && is_authorized(&verify_timed_out)) {
 			BOOST_LOG_TRIVIAL(info) << boost::format("%1%: Auth credentials are valid. Returning OK") % name;
 			return "OK";
+
+		} else if (verify_timed_out) {
+			return GUI::into_u8(timed_out_message());
 
 		} else {
 			BOOST_LOG_TRIVIAL(warning) << boost::format("%1%: Auth credentials are INVALID. auth_status returned %2%") % name % auth_stat;

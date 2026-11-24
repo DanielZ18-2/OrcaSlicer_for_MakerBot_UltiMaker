@@ -24,7 +24,9 @@ public:
 	wxString get_test_failed_msg(wxString &msg) const override;
 
 	bool has_auth_creds() const;
-	bool is_authorized() const;
+	// MakerBot / UltiMaker Fork: timed_out, when given, tells a timeout apart
+	// from credentials the printer refused.
+	bool is_authorized(bool *timed_out = nullptr) const;
 	std::string auth_status() const;
 	bool generate_auth_creds(wxString &msg) const;
 	std::string test_auth() const;
