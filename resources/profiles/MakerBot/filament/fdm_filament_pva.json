@@ -8,6 +8,9 @@
 	"filament_type": [
 		"PVA"
 	],
+	"filament_is_support": [
+		"1"
+	],
 	"filament_density": [
 		"1.23"
 	]
