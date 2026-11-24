@@ -11,6 +11,13 @@
 #include "Widgets/Button.hpp"
 #include "libslic3r_version.h"
 
+// MakerBot / UltiMaker Fork: set in version.inc. A libslic3r_version.h
+// generated before that line existed has no such define: then the About
+// dialog leaves the line out instead of failing to build.
+#ifndef ORCA_UPSTREAM_VERSION
+#define ORCA_UPSTREAM_VERSION ""
+#endif
+
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "libslic3r/libslic3r.h"
 #include "slic3r/GUI/wxExtensions.hpp"
@@ -278,6 +285,17 @@ AboutDialog::AboutDialog()
 
         vesizer->Add(version, 0, wxRIGHT | wxALIGN_RIGHT, FromDIP(20));
         vesizer->AddSpacer(FromDIP(5));
+        // MakerBot / UltiMaker Fork: the OrcaSlicer release the fork is based
+        // on, under its own version. A name and a number: nothing to translate.
+        const std::string upstream_version = ORCA_UPSTREAM_VERSION;
+        if (!upstream_version.empty()) {
+            wxStaticText* upstream_string = new wxStaticText(this, wxID_ANY, wxString::FromUTF8(("OrcaSlicer " + upstream_version).c_str()),
+                                                             wxDefaultPosition, wxDefaultSize);
+            upstream_string->SetFont(_build_string_font);
+            upstream_string->SetForegroundColour(wxColour("#949494"));
+            upstream_string->SetBackgroundColour(wxColour("#FFFFFF"));
+            vesizer->Add(upstream_string, 0, wxRIGHT | wxALIGN_RIGHT, FromDIP(20));
+        }
         vesizer->Add(credits_string, 0, wxRIGHT | wxALIGN_RIGHT, FromDIP(20));
         vesizer->Add(0, 0, 1, wxEXPAND, FromDIP(5));
     }
