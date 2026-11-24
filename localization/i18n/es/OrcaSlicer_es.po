@@ -38783,11 +38783,11 @@ msgstr ""
 msgid "Connecting the printer to \"%s\"... This can take up to 3 minutes."
 msgstr ""
 
-msgid "The printer cannot see this network right now. Bring the printer closer to the router or scan again."
-msgstr ""
-
 #, c-format, boost-format
 msgid "The printer did not answer within %d seconds."
+msgstr ""
+
+msgid "The printer cannot see this network right now. Bring the printer closer to the router or scan again."
 msgstr ""
 
 msgid "The printer has forgotten the wrong password. Enter the right one and click \"Connect\" again."

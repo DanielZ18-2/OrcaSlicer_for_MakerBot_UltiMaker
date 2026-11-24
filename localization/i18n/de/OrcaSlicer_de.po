@@ -39300,12 +39300,12 @@ msgstr "Ein WLAN-Passwort hat 8 bis 63 Zeichen."
 msgid "Connecting the printer to \"%s\"... This can take up to 3 minutes."
 msgstr "Der Drucker wird mit \"%s\" verbunden... Das kann bis zu 3 Minuten dauern."
 
-msgid "The printer cannot see this network right now. Bring the printer closer to the router or scan again."
-msgstr "Der Drucker sieht dieses Netz gerade nicht. Stellen Sie den Drucker näher an den Router oder suchen Sie erneut."
-
 #, c-format, boost-format
 msgid "The printer did not answer within %d seconds."
 msgstr "Der Drucker hat nicht innerhalb von %d Sekunden geantwortet."
+
+msgid "The printer cannot see this network right now. Bring the printer closer to the router or scan again."
+msgstr "Der Drucker sieht dieses Netz gerade nicht. Stellen Sie den Drucker näher an den Router oder suchen Sie erneut."
 
 msgid "The printer has forgotten the wrong password. Enter the right one and click \"Connect\" again."
 msgstr "Der Drucker hat das falsche Passwort vergessen. Geben Sie das richtige ein und klicken Sie erneut auf \"Verbinden\"."
