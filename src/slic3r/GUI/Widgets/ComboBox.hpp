@@ -27,6 +27,7 @@ class ComboBox : public wxWindowWithItems<TextInput, wxItemContainer>
     bool     text_off = false;
     bool     is_replace_text_to_image = false;
     bool     m_keep_drop_arrow = false;  // When true, item icon goes to icon_1, keeping drop_down arrow
+    bool     m_read_only = false;        // wxCB_READONLY: the text field is hidden
     wxString replace_text;
     wxString image_for_text;
 

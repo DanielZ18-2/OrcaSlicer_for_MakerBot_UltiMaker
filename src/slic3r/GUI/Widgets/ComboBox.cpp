@@ -62,7 +62,16 @@ ComboBox::ComboBox(wxWindow *parent,
     drop.Create(this, style & DD_STYLE_MASK);
 
     if (style & wxCB_READONLY) {
+        m_read_only = true;
         GetTextCtrl()->Hide();
+#ifdef __WXGTK__
+        // MakerBot / UltiMaker Fork: keyboard access on Linux. The hidden text field still
+        // counts as a focusable child, so wx's container logic marks the box itself as
+        // unfocusable: Tab passed it by and keyDown() never got the arrow keys, in every
+        // settings page. SetCanFocus() only acts on ports with native Tab traversal, so
+        // Windows and macOS are not touched.
+        SetCanFocus(true);
+#endif
         TextInput::SetFont(Label::Body_14);
         TextInput::SetBorderColor(StateColor(std::make_pair(0xDBDBDB, (int) StateColor::Disabled),
             std::make_pair(0x009688, (int) StateColor::Hovered),
@@ -424,6 +433,13 @@ void ComboBox::keyDown(wxKeyEvent& event)
     switch (event.GetKeyCode()) {
         case WXK_RETURN:
         case WXK_SPACE:
+#ifdef __WXGTK__
+            // MakerBot / UltiMaker Fork: on GTK the open list takes the keyboard without
+            // reading it, and only a mouse click closes it again. Opened from the keyboard,
+            // a read-only box would trap it; the arrow keys choose instead.
+            if (m_read_only && !drop_down)
+                break;
+#endif
             if (drop_down) {
                 drop.DismissAndNotify();
             } else if (!items.empty() && drop.HasDismissLongTime()) {
