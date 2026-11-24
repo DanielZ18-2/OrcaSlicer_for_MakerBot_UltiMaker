@@ -138,6 +138,9 @@ struct TransferRequest
 // A message from the printer during a download; kind None for anything else.
 TransferRequest parse_transfer_request(const nlohmann::json& message);
 bool crc_matches(const std::string& data, unsigned long long crc);
+// Whether a block of `block` bytes still fits after `received`, within `limit`
+// for the whole file. A negative block never fits.
+bool transfer_fits(size_t received, long long block, size_t limit);
 
 // unload_filament heats the nozzle to temperature first (conveyor
 // machine/birdwing.py: tool_index, temperature_settings). Without a
@@ -214,7 +217,9 @@ public:
     // Fetches file_path from the printer into data (get_init, then the
     // printer's get_raw and get_term requests). False on error or a CRC
     // mismatch; the session is closed when the transfer broke off.
-    bool download(const std::string& file_path, std::string& data, std::string& error, int timeout_s = 180);
+    // Stops with an error once the file would grow beyond max_bytes.
+    bool download(const std::string& file_path, std::string& data, std::string& error, int timeout_s = 180,
+                  size_t max_bytes = size_t(256) << 20);
 
     // Asked while call() and download() wait for the printer: true ends the
     // read with "Cancelled". A job sets it for its run, so a printer switch

@@ -270,3 +270,13 @@ TEST_CASE("Both extruders of a Method are read", "[MakerbotLink]")
     CHECK_FALSE(ex[1].filament);
     CHECK(kaiten::parse_extruders({{"machine_name", "M"}}).empty());
 }
+
+TEST_CASE("A log download stops at its limit", "[MakerbotLink]")
+{
+    const size_t limit = size_t(256) << 20;
+    CHECK(kaiten::transfer_fits(0, 131072, limit));
+    CHECK(kaiten::transfer_fits(limit - 10, 10, limit));
+    CHECK_FALSE(kaiten::transfer_fits(limit - 10, 11, limit));
+    CHECK_FALSE(kaiten::transfer_fits(limit + 1, 0, limit));
+    CHECK_FALSE(kaiten::transfer_fits(0, -1, limit));
+}

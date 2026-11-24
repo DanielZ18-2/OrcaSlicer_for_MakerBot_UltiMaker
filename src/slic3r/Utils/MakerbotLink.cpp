@@ -366,6 +366,11 @@ Request unload_request(int tool_index, int temperature)
     return r;
 }
 
+bool transfer_fits(size_t received, long long block, size_t limit)
+{
+    return block >= 0 && received <= limit && static_cast<unsigned long long>(block) <= limit - received;
+}
+
 bool crc_matches(const std::string& data, unsigned long long crc)
 {
     uLong own = crc32(0L, Z_NULL, 0);
@@ -1339,7 +1344,8 @@ static bool kaiten_read_bytes(tcp::socket& socket, std::chrono::steady_clock::ti
     return true;
 }
 
-bool KaitenSession::download(const std::string& file_path, std::string& data, std::string& error, int timeout_s)
+bool KaitenSession::download(const std::string& file_path, std::string& data, std::string& error, int timeout_s,
+                             size_t max_bytes)
 {
     if (!is_open()) { error = "KaitenSession is not connected."; return false; }
     // put uses "AAAA"; another id keeps the two transfers apart in the log.
@@ -1367,6 +1373,13 @@ bool KaitenSession::download(const std::string& file_path, std::string& data, st
             if (t.kind == kaiten::TransferRequest::Kind::Raw) {
                 if (t.file_id != FILE_ID || t.length < 0 || t.length > (64LL << 20)) {
                     error = "Unexpected block from the printer.";
+                    close();
+                    return false;
+                }
+                // The block is only announced; refuse it before reading it.
+                if (!kaiten::transfer_fits(data.size(), t.length, max_bytes)) {
+                    error = "The file on the printer is larger than " + std::to_string(max_bytes >> 20) +
+                            " MB; the transfer was stopped.";
                     close();
                     return false;
                 }
