@@ -98,9 +98,13 @@ MakerbotUsbWifiDialog::MakerbotUsbWifiDialog(wxWindow* parent)
     m_btn_scan    = new wxButton(this, wxID_ANY, _L("Scan networks"));
     m_btn_enable  = new wxButton(this, wxID_ANY, _L("Switch Wi-Fi on"));
     m_btn_connect = new wxButton(this, wxID_ANY, _L("Connect"));
+    m_btn_pair    = new wxButton(this, wxID_ANY, _L("Pair over USB"));
     m_btn_apply   = new wxButton(this, wxID_OK, _L("Use this IP address"));
     auto* close   = new wxButton(this, wxID_CANCEL, _L("Close"));
     m_btn_enable->Hide();
+    m_btn_pair->SetToolTip(_L("Pairs Orca Slicer with this printer over the USB cable, without confirming on the "
+                              "printer display. The pairing is saved together with the IP address."));
+    m_btn_pair->Hide();
 
     auto* device_row = new wxBoxSizer(wxHORIZONTAL);
     device_row->Add(device_label, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, em / 2);
@@ -119,6 +123,7 @@ MakerbotUsbWifiDialog::MakerbotUsbWifiDialog(wxWindow* parent)
     action_row->Add(m_btn_connect, 0);
 
     auto* bottom_row = new wxBoxSizer(wxHORIZONTAL);
+    bottom_row->Add(m_btn_pair, 0);
     bottom_row->AddStretchSpacer(1);
     bottom_row->Add(m_btn_apply, 0, wxRIGHT, em / 2);
     bottom_row->Add(close, 0);
@@ -136,6 +141,7 @@ MakerbotUsbWifiDialog::MakerbotUsbWifiDialog(wxWindow* parent)
     SetSizerAndFit(main);
 
     m_btn_search->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { search_devices(); });
+    m_btn_pair->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { pair_over_usb(); });
     m_device->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
         const int sel = m_device->GetSelection();
         if (sel != wxNOT_FOUND)
@@ -171,6 +177,7 @@ MakerbotUsbWifiDialog::~MakerbotUsbWifiDialog()
 {
     *m_alive = false;
     close_session();
+    kaiten_wipe(m_pairing);
     // A running job only holds its own copies (session, strings); it ends
     // on its own once the session is closed. Never block the GUI on it.
     if (m_worker.joinable())
@@ -225,11 +232,74 @@ void MakerbotUsbWifiDialog::update_buttons()
     m_btn_enable->Enable(!m_busy && open);
     m_btn_connect->Enable(!m_busy && open && m_networks->GetSelection() != wxNOT_FOUND);
     m_btn_apply->Enable(!m_busy && !m_result_ip.empty());
+    m_btn_pair->Show(m_pair_offered && m_pairing.empty());
+    m_btn_pair->Enable(!m_busy && open);
     Layout();
+}
+
+std::string MakerbotUsbWifiDialog::take_pairing()
+{
+    std::string token = m_pairing;
+    kaiten_wipe(m_pairing);
+    return token;
+}
+
+void MakerbotUsbWifiDialog::pair_over_usb()
+{
+    if (m_busy || !m_session || !m_session->alive() || !m_pair_offered)
+        return;
+    set_status(_L("Pairing over USB..."));
+    auto              alive   = m_alive;
+    auto              session = m_session;
+    const std::string ip      = m_state.valid ? m_state.ip : std::string();
+    run_job([this, alive, session, ip] {
+        // add_local_auth adds one more (secret, code) pair to the printer's
+        // account "OrcaSlicer"; earlier pairs and the button pairing stay valid.
+        std::string secret = kaiten_make_client_secret();
+        json        params = json::array({ KAITEN_PAIRING_USERNAME, secret });
+        json        resp;
+        std::string err;
+        const bool  answered = session->call("add_local_auth", params, resp, err, 15000);
+        kaiten_wipe(params[1].get_ref<std::string&>());
+        std::string code;
+        if (answered && resp.contains("result") && resp["result"].is_string()) {
+            code = resp["result"].get<std::string>();
+            kaiten_wipe(resp["result"].get_ref<std::string&>());
+        }
+        if (!kaiten_local_code_plausible(code)) {
+            kaiten_wipe(secret);
+            kaiten_wipe(code);
+            const std::string why = !answered ? err :
+                                    kaiten_response_error_code(resp) != 0 ? kaiten_response_error_message(resp) :
+                                                                            std::string("unexpected answer");
+            post_ui(alive, [this, why] {
+                set_status(wxString::Format(_L("Pairing over USB did not work (%s). Nothing was changed; pairing over "
+                                               "the network with a confirmation on the printer works as before."),
+                                            from_u8(why)), true);
+            });
+            return;
+        }
+        auto token = std::make_shared<std::string>(secret + ":" + code);
+        kaiten_wipe(secret);
+        kaiten_wipe(code);
+        post_ui(alive, [this, token, ip] {
+            kaiten_wipe(m_pairing);
+            m_pairing.swap(*token);
+            if (m_result_ip.empty() && !ip.empty())
+                m_result_ip = ip; // the printer's own address, reported over this cable
+            set_status(m_result_ip.empty() ?
+                           _L("Paired over USB. Connect the printer to a network: the pairing is saved together "
+                              "with its IP address.") :
+                           _L("Paired over USB. Click \"Use this IP address\" to save the address and the pairing."));
+        });
+    });
 }
 
 void MakerbotUsbWifiDialog::close_session()
 {
+    // A pairing belongs to the printer of this session only.
+    m_pair_offered = false;
+    kaiten_wipe(m_pairing);
     if (m_session) {
         m_session->stop(); // wakes a waiting call; the USB interface goes back to the system
         m_session.reset();
@@ -434,10 +504,17 @@ void MakerbotUsbWifiDialog::open_device(size_t index)
             if (!session->alive() || !pause_while_alive(alive, 2000))
                 break;
         }
-        post_ui(alive, [this, session, iserial, name, st] {
-            m_session = session;
-            m_iserial = iserial;
-            m_state   = st;
+        // B13 pre-check, read-only: pairing over USB is offered only when the
+        // printer answers get_authorized on this channel. Verified by step T6
+        // of the Z18_1 setup package; until then a failure changes nothing.
+        KaitenAuthSummary auth;
+        const bool can_pair = session->alive() && session->call("get_authorized", json::object(), resp, err, 10000) &&
+                              resp.contains("result") && kaiten_parse_authorized(resp["result"], auth);
+        post_ui(alive, [this, session, iserial, name, st, can_pair] {
+            m_session      = session;
+            m_iserial      = iserial;
+            m_state        = st;
+            m_pair_offered = can_pair;
             m_current_path.clear();
             wxString text = name.empty() ? wxString() : wxString::Format(_L("Printer \"%s\" answers over USB."), from_u8(name)) + "\n";
             if (!st.valid) {

@@ -653,13 +653,33 @@ static bool has_path_param(const nlohmann::json& params)
     return false;
 }
 
+// add_local_auth only for the account of Orca Slicer and with a secret of
+// kaiten_make_client_secret().
+static bool pairing_params_ok(const nlohmann::json& params)
+{
+    const nlohmann::json* user   = nullptr;
+    const nlohmann::json* secret = nullptr;
+    if (params.is_array() && params.size() == 2) {
+        user   = &params[0];
+        secret = &params[1];
+    } else if (params.is_object() && params.size() == 2 && params.contains("username") && params.contains("local_secret")) {
+        user   = &params["username"];
+        secret = &params["local_secret"];
+    } else {
+        return false;
+    }
+    return user->is_string() && user->get<std::string>() == KAITEN_PAIRING_USERNAME && secret->is_string() &&
+           kaiten_client_secret_valid(secret->get<std::string>());
+}
+
 bool kaiten_usb_method_allowed(const std::string& method, const nlohmann::json& params, std::string& why)
 {
     // Deliberately NOT here: update_mac_address, set_keys, record_serial_dict,
     // get_unique_identifiers (kaiten/usb.py UsbMethods), wifi_reset (deletes
     // every stored network), wifi_disconnect/wifi_forget without path, the
     // debug calls and everything that moves the machine.
-    static const std::set<std::string> plain = { "handshake", "ping", "network_state", "wifi_scan", "wifi_enable" };
+    static const std::set<std::string> plain = { "handshake", "ping", "network_state", "wifi_scan", "wifi_enable",
+                                                 "get_authorized" };
     if (!params.is_null() && !params.is_array() && !params.is_object()) {
         why = "params must be an array or an object";
         return false;
@@ -670,6 +690,12 @@ bool kaiten_usb_method_allowed(const std::string& method, const nlohmann::json& 
         if (has_path_param(params))
             return true;
         why = method + " needs a network path";
+        return false;
+    }
+    if (method == "add_local_auth") {
+        if (pairing_params_ok(params))
+            return true;
+        why = "add_local_auth only for the Orca Slicer account";
         return false;
     }
     why = "method not allowed over USB: " + method;
@@ -786,6 +812,51 @@ void kaiten_wipe(std::string& s)
     for (size_t i = 0; p && i < s.size(); ++i)
         p[i] = 0;
     s.clear();
+}
+
+// -- Pairing over USB (B13) -------------------------------------------------------
+
+std::string kaiten_make_client_secret()
+{
+    static const char                  chars[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+    std::random_device                 rd;
+    std::uniform_int_distribution<int> pick(0, 35);
+    std::string                        secret = "orca_";
+    for (int i = 0; i < 16; ++i)
+        secret += chars[pick(rd)];
+    return secret;
+}
+
+bool kaiten_client_secret_valid(const std::string& secret)
+{
+    return secret.size() == 21 && secret.compare(0, 5, "orca_") == 0 &&
+           std::all_of(secret.begin() + 5, secret.end(),
+                       [](unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); });
+}
+
+bool kaiten_local_code_plausible(const std::string& code)
+{
+    return code.size() >= 16 && code.size() <= 128 &&
+           std::all_of(code.begin(), code.end(), [](unsigned char c) { return c < 0x80 && std::isalnum(c) != 0; });
+}
+
+bool kaiten_parse_authorized(const nlohmann::json& result, KaitenAuthSummary& out)
+{
+    out = KaitenAuthSummary();
+    if (!result.is_array())
+        return false;
+    for (const nlohmann::json& account : result) {
+        if (!account.is_object())
+            continue;
+        ++out.accounts;
+        const auto user  = account.find("username");
+        const auto count = account.find("local_auth_count");
+        if (user != account.end() && user->is_string() && user->get<std::string>() == KAITEN_PAIRING_USERNAME &&
+            count != account.end() && count->is_number_integer())
+            out.orca_local_auths += count->get<int>();
+    }
+    out.valid = true;
+    return true;
 }
 
 // -- Session --------------------------------------------------------------------

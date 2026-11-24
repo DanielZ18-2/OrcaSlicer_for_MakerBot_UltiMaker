@@ -193,6 +193,31 @@ bool kaiten_wifi_password_plausible(const std::string& password);
 // Overwrites the characters of a string before it is released.
 void kaiten_wipe(std::string& s);
 
+// -- Pairing over USB (B13) -------------------------------------------------------
+// add_local_auth(username, local_secret) stores a (secret, code) pair on the
+// printer and returns the code; the USB channel is "secure", so no button
+// press is needed. MakerbotLink refreshes its token with such a pair through
+// HTTPS (fcgi_reauthorize searches every account), so the result is stored
+// exactly like the button pairing: "OrcaSlicer:<secret>:<code>".
+// Secret and code are never logged.
+static constexpr const char* KAITEN_PAIRING_USERNAME = "OrcaSlicer";
+
+// "orca_" + 16 of [a-z0-9], as MakerbotLink makes it, from std::random_device.
+std::string kaiten_make_client_secret();
+bool        kaiten_client_secret_valid(const std::string& secret);
+// kaiten's codes are 32 ASCII letters; accepted: 16..128 of [A-Za-z0-9].
+bool        kaiten_local_code_plausible(const std::string& code);
+
+// get_authorized, read-only: the pre-check before pairing is offered.
+// Account names are personal data and are not kept.
+struct KaitenAuthSummary
+{
+    bool valid { false };
+    int  accounts { 0 };
+    int  orca_local_auths { 0 }; // pairs of the account "OrcaSlicer"
+};
+bool kaiten_parse_authorized(const nlohmann::json& result, KaitenAuthSummary& out);
+
 // -- Session --------------------------------------------------------------------
 class KaitenUsbSession
 {

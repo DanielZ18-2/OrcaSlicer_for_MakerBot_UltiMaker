@@ -32,6 +32,7 @@ namespace {
 
 const char* const GOOD_PASSWORD = "Richtig-Passwort-\xc3\xa4\xc3\xb6"; // with umlauts
 const char* const NET_PATH      = "/net/connman/service/wifi_0011_436166e9_managed_psk";
+const char* const PAIR_CODE     = "QwErTyUiOpAsDfGhJkLzXcVbNmQwErTy"; // made up, 32 letters like kaiten's
 
 // kaiten answers with Python's json.dumps: ", " and ": " separators.
 std::string kaiten_dump(const json& j)
@@ -116,6 +117,14 @@ public:
                 push_error(id, 52, "invalid wifi password");
         } else if (method == "ping") {
             reply(id, true);
+        } else if (method == "get_authorized") {
+            reply(id, json::array({ json{{"username", "OrcaSlicer"}, {"makerbot_account", false}, {"local_auth_count", 1}},
+                                    json{{"username", "jemand@example.org"}, {"makerbot_account", true}, {"local_auth_count", 0}} }));
+        } else if (method == "add_local_auth") {
+            if (params.is_array() && params.size() == 2 && params[0] == "OrcaSlicer" && params[1].is_string())
+                reply(id, std::string(PAIR_CODE));
+            else
+                push_error(id, -32602, "invalid params");
         } else {
             push_error(id, -32601, "method not found");
         }
@@ -516,4 +525,59 @@ TEST_CASE("KaitenUsb: Windows device paths", "[KaitenUsb]")
     CHECK_FALSE(parse_windows_path("\\\\?\\usb#vid_23c1&pid_00061#a#{x}", pid, tail));
     CHECK_FALSE(parse_windows_path("\\\\?\\usb#vid_23c1&pid_000", pid, tail));
     CHECK_FALSE(parse_windows_path("", pid, tail));
+}
+
+TEST_CASE("pairing over USB: read-only pre-check, then add_local_auth", "[KaitenUsb][Security]")
+{
+    std::string       why;
+    const std::string secret = kaiten_make_client_secret();
+    CHECK(kaiten_client_secret_valid(secret));
+    CHECK(secret != kaiten_make_client_secret());
+    CHECK_FALSE(kaiten_client_secret_valid("orca_ABCDEFGHIJKLMNOP"));
+    CHECK_FALSE(kaiten_client_secret_valid("orca_abc"));
+    CHECK_FALSE(kaiten_client_secret_valid("xxxx_abcdefghijklmnop"));
+
+    CHECK(kaiten_usb_method_allowed("get_authorized", json::object(), why));
+    CHECK(kaiten_usb_method_allowed("add_local_auth", json::array({ "OrcaSlicer", secret }), why));
+    CHECK(kaiten_usb_method_allowed("add_local_auth", json{{"username", "OrcaSlicer"}, {"local_secret", secret}}, why));
+    CHECK_FALSE(kaiten_usb_method_allowed("add_local_auth", json::array({ "jemand", secret }), why));
+    CHECK_FALSE(kaiten_usb_method_allowed("add_local_auth", json::array({ "OrcaSlicer", "kurz" }), why));
+    CHECK_FALSE(kaiten_usb_method_allowed("add_local_auth", json::array({ "OrcaSlicer", secret, "x" }), why));
+    CHECK_FALSE(kaiten_usb_method_allowed("add_local_auth", json::array({ "OrcaSlicer" }), why));
+    for (const char* m : { "authorize", "reauthorize", "fcgi_reauthorize", "add_makerbot_account", "deauthorize",
+                           "clear_authorized" })
+        CHECK_FALSE(kaiten_usb_method_allowed(m, json::object(), why));
+
+    CHECK(kaiten_local_code_plausible(PAIR_CODE));
+    CHECK_FALSE(kaiten_local_code_plausible("kurz"));
+    CHECK_FALSE(kaiten_local_code_plausible(std::string(32, '%')));
+
+    KaitenAuthSummary none;
+    CHECK_FALSE(kaiten_parse_authorized(json::object(), none));
+    CHECK_FALSE(none.valid);
+
+    SessionRig  rig(5);
+    json        resp;
+    std::string err;
+    REQUIRE(rig.session->call("get_authorized", json::object(), resp, err, 5000));
+    KaitenAuthSummary auth;
+    REQUIRE(kaiten_parse_authorized(resp["result"], auth));
+    CHECK(auth.valid);
+    CHECK(auth.accounts == 2);
+    CHECK(auth.orca_local_auths == 1);
+    REQUIRE(rig.session->call("add_local_auth", json::array({ KAITEN_PAIRING_USERNAME, secret }), resp, err, 5000));
+    REQUIRE(resp["result"].is_string());
+    CHECK(kaiten_local_code_plausible(resp["result"].get<std::string>()));
+    // refused before the printer sees it
+    const size_t sent = rig.fake->raw_requests.size();
+    CHECK_FALSE(rig.session->call("add_local_auth", json::array({ "jemand", secret }), resp, err, 1000));
+    CHECK(rig.fake->raw_requests.size() == sent);
+    rig.session->stop();
+    std::lock_guard<std::mutex> lk(rig.mutex);
+    REQUIRE_FALSE(rig.log.empty());
+    for (const std::string& line : rig.log) {
+        CHECK(line.find(secret) == std::string::npos);
+        CHECK(line.find(PAIR_CODE) == std::string::npos);
+        CHECK(line.find("jemand") == std::string::npos);
+    }
 }

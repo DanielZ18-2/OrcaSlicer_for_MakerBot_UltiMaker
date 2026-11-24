@@ -40,6 +40,10 @@ public:
 
     // Wi-Fi address of the printer after a successful connection, else "".
     std::string selected_ip() const { return m_result_ip; }
+    // B13: "<client_secret>:<code>" after a pairing over USB, else "". It
+    // belongs to the printer of selected_ip(); the caller stores it like the
+    // button pairing ("OrcaSlicer:" in front). The dialog forgets it.
+    std::string take_pairing();
 
 private:
     void search_devices();
@@ -47,6 +51,7 @@ private:
     void scan_networks();
     void connect_selected();
     void enable_wifi();
+    void pair_over_usb();
     void close_session();
 
     void run_job(std::function<void()> job); // one printer job at a time
@@ -71,6 +76,7 @@ private:
     wxButton*     m_btn_scan       { nullptr };
     wxButton*     m_btn_enable     { nullptr };
     wxButton*     m_btn_connect    { nullptr };
+    wxButton*     m_btn_pair       { nullptr };
     wxButton*     m_btn_apply      { nullptr };
 
     std::vector<KaitenUsbDeviceInfo>  m_devices;
@@ -82,6 +88,8 @@ private:
     std::string                       m_result_ip;
     bool                              m_busy { false };
     bool                              m_wifi_off { false };
+    bool                              m_pair_offered { false }; // get_authorized answered (B13)
+    std::string                       m_pairing;                // secret, never logged or shown
     std::thread                       m_worker;
     std::shared_ptr<std::atomic<bool>> m_alive { std::make_shared<std::atomic<bool>>(true) };
 };

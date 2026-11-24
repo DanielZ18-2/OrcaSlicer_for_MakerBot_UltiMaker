@@ -376,6 +376,16 @@ void PhysicalPrinterDialog::build_printhost_settings(ConfigOptionsGroup* m_optgr
             if (dialog.ShowModal() == wxID_OK && !dialog.selected_ip().empty()) {
                 m_optgroup->set_value("print_host", wxString::FromUTF8(dialog.selected_ip()), true);
                 m_optgroup->get_field("print_host")->field_changed();
+                // Pairing over USB (B13): saved only together with the address of the
+                // same printer, in the format of the button pairing.
+                std::string token = dialog.take_pairing();
+                if (!token.empty()) {
+                    m_optgroup->set_value("printhost_password", wxString::FromUTF8("OrcaSlicer:" + token), true);
+                    m_config->set_key_value("printhost_password", new ConfigOptionString("OrcaSlicer:" + token));
+                    kaiten_wipe(token);
+                    show_info(this, _L("MakerBot Birdwing paired successfully! The authorization token has been saved."),
+                              _L("Connected"));
+                }
             }
         });
         return sizer;
