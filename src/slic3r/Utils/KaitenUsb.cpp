@@ -1157,6 +1157,26 @@ bool KaitenUsbSession::call(const std::string& method, const nlohmann::json& par
     return false;
 }
 
+KaitenScanResult kaiten_find_network(KaitenUsbSession& session, const std::string& name, std::string& path,
+                                     std::string& error, int timeout_ms)
+{
+    nlohmann::json resp;
+    if (!session.call("wifi_scan", nlohmann::json::array({ true }), resp, error, timeout_ms))
+        return KaitenScanResult::Failed;
+    if (kaiten_response_error_code(resp) != 0 || !resp.contains("result"))
+        return KaitenScanResult::NotFound;
+    const auto nets = kaiten_parse_wifi_scan(resp["result"]);
+    for (const auto& n : nets)
+        if (n.path == path)
+            return KaitenScanResult::Found;
+    for (const auto& n : nets)
+        if (n.name == name) {
+            path = n.path;
+            return KaitenScanResult::Found;
+        }
+    return KaitenScanResult::NotFound;
+}
+
 // -- Network check ----------------------------------------------------------------
 
 bool kaiten_tcp_handshake(const std::string& host, int timeout_ms, nlohmann::json& result, std::string& error, int port)

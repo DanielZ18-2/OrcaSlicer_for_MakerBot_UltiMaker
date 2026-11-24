@@ -702,25 +702,28 @@ void MakerbotUsbWifiDialog::connect_selected()
         json resp;
         std::string err;
         // Rescan first: kaiten's reconnector switches the radio off and on
-        // while the printer is offline, and service paths come and go.
+        // while the printer is offline, and service paths come and go. A
+        // failed call is a USB error, not a network the printer cannot see.
+        KaitenScanResult scan = KaitenScanResult::Found;
+        std::string      scan_error;
         auto find_path = [&](std::string& path) -> bool {
-            if (!session->call("wifi_scan", json::array({ true }), resp, err, 30000) || kaiten_response_error_code(resp) != 0)
-                return false;
-            const auto nets = kaiten_parse_wifi_scan(resp["result"]);
-            for (const auto& n : nets)
-                if (n.path == path)
-                    return true;
-            for (const auto& n : nets)
-                if (n.name == net.name) {
-                    path = n.path;
-                    return true;
-                }
-            return false;
+            scan = kaiten_find_network(*session, net.name, path, scan_error);
+            return scan == KaitenScanResult::Found;
+        };
+        auto report_scan_failure = [&] {
+            const std::string why = scan_error;
+            post_ui(alive, [this, why] {
+                set_status(why == "timeout" ? wxString::Format(_L("The printer did not answer within %d seconds."), 30)
+                                            : wxString::Format(_L("Error: %s"), from_u8(why)), true);
+            });
         };
         std::string path = net.path;
-        if (!find_path(path) && session->alive()) {
+        if (!find_path(path)) {
             kaiten_wipe(password);
-            post_ui(alive, [this] { set_status(_L("The printer cannot see this network right now. Bring the printer closer to the router or scan again."), true); });
+            if (scan == KaitenScanResult::Failed)
+                report_scan_failure();
+            else
+                post_ui(alive, [this] { set_status(_L("The printer cannot see this network right now. Bring the printer closer to the router or scan again."), true); });
             return;
         }
         bool answered = false;
@@ -737,6 +740,10 @@ void MakerbotUsbWifiDialog::connect_selected()
                 break;
         }
         kaiten_wipe(password);
+        if (scan == KaitenScanResult::Failed) {
+            report_scan_failure();
+            return;
+        }
         if (!answered) {
             const bool timeout = err == "timeout";
             post_ui(alive, [this, timeout, err] {

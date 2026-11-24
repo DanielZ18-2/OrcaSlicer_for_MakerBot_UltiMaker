@@ -450,6 +450,24 @@ TEST_CASE("a write timeout of one packet keeps the session", "[KaitenUsb]")
     CHECK(rig.fake->raw_requests.size() == 1);
 }
 
+TEST_CASE("a failed rescan is a USB error, not a missing network", "[KaitenUsb]")
+{
+    SessionRig  rig(0);
+    std::string err;
+    std::string path = NET_PATH;
+    CHECK(kaiten_find_network(*rig.session, "Caf\xc3\xa9", path, err) == KaitenScanResult::Found);
+    CHECK(path.rfind("/net/connman/service/wifi_", 0) == 0);
+    std::string gone = "/net/connman/service/wifi_0033_6e6f7065_managed_psk";
+    CHECK(kaiten_find_network(*rig.session, "Nirgendwo", gone, err) == KaitenScanResult::NotFound);
+    // a write timeout of one packet: the session stays (N1), the scan failed
+    rig.fake->fail_next_writes = 1;
+    std::string again = NET_PATH;
+    CHECK(kaiten_find_network(*rig.session, "Caf\xc3\xa9", again, err) == KaitenScanResult::Failed);
+    CHECK(err == "fake: write timeout");
+    CHECK(rig.session->alive());
+    CHECK(kaiten_find_network(*rig.session, "Caf\xc3\xa9", again, err) == KaitenScanResult::Found);
+}
+
 TEST_CASE("kaiten results and errors are read defensively", "[KaitenUsb]")
 {
     KaitenNetworkState st;

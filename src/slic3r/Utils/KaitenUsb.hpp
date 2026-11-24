@@ -358,6 +358,14 @@ private:
     KaitenJsonFramer                    m_framer;
 };
 
+// Rescans (wifi_scan, forced) and looks for a network: by its service path,
+// else by its name, because paths change when the printer restarts its
+// radio; `path` is updated then. Failed: the call itself failed (USB, no
+// answer), `error` says why. NotFound: the printer answered without it.
+enum class KaitenScanResult { Found, NotFound, Failed };
+KaitenScanResult kaiten_find_network(KaitenUsbSession& session, const std::string& name, std::string& path,
+                                     std::string& error, int timeout_ms = 30000);
+
 // -- Network check ----------------------------------------------------------------
 // Connects to host:9999 and asks for kaiten's handshake, which needs no
 // login. Used to check that the printer answers at its new Wi-Fi address.
