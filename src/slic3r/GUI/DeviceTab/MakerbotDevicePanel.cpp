@@ -532,6 +532,13 @@ public:
           m_on_result(std::move(on_result)), m_clear_plate_after(clear_plate_after)
     {}
 
+    // Reads: every answer goes to on_results, a call that fails leaves null.
+    void set_on_results(std::function<void(const std::vector<nlohmann::json>&)> on_results)
+    {
+        m_on_results        = std::move(on_results);
+        m_tolerate_failures = true;
+    }
+
     void process(Ctl& /*ctl*/) override {
         auto* mb = dynamic_cast<MakerbotLink*>(m_host.get());
         if (!mb) { m_error = "Active printer is not a MakerbotLink host."; return; }
@@ -545,9 +552,14 @@ public:
         for (const kaiten::Request& request : m_requests) {
             m_method = request.method;
             m_ok     = m_session->call(request.method, request.params, m_response, m_error, m_timeout_s);
-            if (!m_ok)
+            m_responses.push_back(m_ok ? kaiten::result_of(m_response) : nlohmann::json());
+            if (!m_ok && !m_tolerate_failures)
                 return;
+            if (!m_ok)
+                BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: read '" << request.method << "' failed: " << m_error;
         }
+        if (m_tolerate_failures)
+            m_ok = true;
         if (m_ok && m_clear_plate_after)
             mb->clear_build_plate(*m_session);
     }
@@ -561,7 +573,9 @@ public:
             << "' -> " << (m_ok ? "OK" : "FAILED: " + m_error);
 
         if (m_ok) {
-            if (m_on_result)
+            if (m_on_results)
+                m_on_results(m_responses);
+            else if (m_on_result)
                 m_on_result(m_response);
             else if (!m_success_message.empty())
                 wxMessageDialog(m_panel, m_success_message, _L("Print"), wxOK | wxICON_INFORMATION).ShowModal();
@@ -576,6 +590,9 @@ private:
     std::unique_ptr<PrintHost>     m_host;
     std::shared_ptr<KaitenSession> m_session;
     std::vector<kaiten::Request> m_requests;
+    std::vector<nlohmann::json> m_responses; // the result of each call, null where one failed
+    std::function<void(const std::vector<nlohmann::json>&)> m_on_results;
+    bool m_tolerate_failures = false;
     std::string m_method; // the call that ran last, for the log
     int m_timeout_s;
     wxString m_success_message;
@@ -1040,6 +1057,8 @@ void MakerbotDevicePanel::build_hardware_controls_section() {
     wxBoxSizer* device_sizer = new wxBoxSizer(wxHORIZONTAL);
     m_btn_rename = new wxButton(this, wxID_ANY, _L("Rename"));
     device_sizer->Add(m_btn_rename, 1, wxRIGHT, FromDIP(5));
+    m_btn_info = new wxButton(this, wxID_ANY, _L("Printer Info"));
+    device_sizer->Add(m_btn_info, 1, wxRIGHT, FromDIP(5));
     control_box->Add(device_sizer, 0, wxEXPAND | wxALL, FromDIP(5));
 
     // Printer settings as MakerBot Print shows them (utilities/
@@ -1089,6 +1108,7 @@ void MakerbotDevicePanel::build_hardware_controls_section() {
         }
     });
     m_btn_preheat->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("preheat"); });
+    m_btn_info->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("info"); });
     m_btn_unload_fil->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("unload_filament"); });
     m_btn_start_print->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("start_print"); });
 }
@@ -1378,6 +1398,7 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
     wxString success_message; // empty = no success message
     std::function<void(const nlohmann::json&)> on_result; // set = show result instead of a fixed message
     std::vector<kaiten::Request> requests; // set = these calls in order instead of method/params
+    std::function<void(const std::vector<nlohmann::json>&)> on_results; // set = reads, every answer
     bool clear_plate_after = false;
     const kaiten::ProcessState process = m_process ? *m_process : kaiten::ProcessState{};
 
@@ -1406,6 +1427,28 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
         // internal by its leading underscore and never reachable over RPC.
         method = "cancel";
         success_message = _L("Cancel command sent to the printer.");
+    } else if (action_id == "info") {
+        // Read only: what MakerBot Print shows about a printer. The serial
+        // numbers in the answers are not shown and not logged.
+        requests = {{"get_system_information", nlohmann::json::object()},
+                    {"get_tool_usage_stats", nlohmann::json::object()},
+                    {"network_state", nlohmann::json::object()}};
+        on_results = [this](const std::vector<nlohmann::json>& r) {
+            const nlohmann::json none;
+            const kaiten::PrinterInfo p = kaiten::parse_printer_info(r.size() > 0 ? r[0] : none,
+                                                                     r.size() > 1 ? r[1] : none,
+                                                                     r.size() > 2 ? r[2] : none);
+            auto line = [](const wxString& label, const std::string& value) {
+                return label + ": " + (value.empty() ? wxString("-") : wxString::FromUTF8(value)) + "\n";
+            };
+            wxString text = line(_L("Name"), p.name) + line(_L("Type"), p.type) +
+                            line(_L("Firmware"), p.firmware) + line(_L("IP address"), p.ip) +
+                            line(_L("Connection"), p.connection);
+            if (p.has_usage)
+                text += wxString::Format(_L("Extruder: %.1f m of filament, %.0f g, %.1f h printing"),
+                                         p.distance_mm / 1000., p.mass_g, p.time_s / 3600.);
+            wxMessageDialog(this, text, _L("Printer Info"), wxOK | wxICON_INFORMATION).ShowModal();
+        };
     } else if (action_id == "acknowledge") {
         // The state the button was enabled for; the telemetry shows the result.
         requests = kaiten::acknowledge_requests(process);
@@ -1486,6 +1529,8 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
     else
         job = std::make_shared<KaitenActionJob>(this, std::move(host), m_kaiten_session, std::move(requests),
                                                 timeout_s, success_message, on_result, clear_plate_after);
+    if (on_results)
+        job->set_on_results(std::move(on_results));
     m_kaiten_worker->push(job);
 }
 

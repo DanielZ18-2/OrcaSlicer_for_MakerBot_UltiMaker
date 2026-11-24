@@ -99,6 +99,25 @@ Request filament_slip_request(bool detect);
 Request analytics_request(bool on);
 Request reflector_request(bool on);
 
+// The result of an answer: kaiten wraps it as {"result": ...}.
+const nlohmann::json& result_of(const nlohmann::json& response);
+
+// kaiten sends firmware_version as {major, minor, bugfix, build}, the mDNS
+// record as text. Empty if neither.
+std::string firmware_text(const nlohmann::json& firmware_version);
+
+// What the device tab shows as printer info, from get_system_information,
+// get_tool_usage_stats and network_state (results, not envelopes; a null
+// one leaves its fields empty).
+struct PrinterInfo
+{
+    std::string name, type, firmware, ip, connection;
+    bool        has_usage   = false;
+    double      distance_mm = 0., mass_g = 0., time_s = 0.;
+};
+PrinterInfo parse_printer_info(const nlohmann::json& info, const nlohmann::json& usage,
+                               const nlohmann::json& network);
+
 } // namespace kaiten
 
 // Persistent plaintext kaiten session on port 9999. Opened once (e.g. when

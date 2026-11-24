@@ -151,3 +151,26 @@ TEST_CASE("The printer settings are read and sent as MakerBot Print does", "[Mak
     CHECK(kaiten::analytics_request(true).params == nlohmann::json({{"enabled", true}}));
     CHECK(kaiten::reflector_request(false).method == "set_reflector_enabled");
 }
+
+TEST_CASE("The printer info is read from three answers", "[MakerbotLink]")
+{
+    const nlohmann::json info = {{"machine_name", "Werkstatt"}, {"machine_type", "z18_6"}, {"ip", "192.0.2.7"},
+                                 {"firmware_version", {{"major", 2}, {"minor", 6}, {"bugfix", 3}, {"build", 736}}}};
+    const nlohmann::json usage   = {{"extrusion_distance_mm", 125000.0}, {"extrusion_mass_g", 372.5}, {"extrusion_time_s", 36000}};
+    const nlohmann::json network = {{"state", "wifi"}};
+    const kaiten::PrinterInfo p = kaiten::parse_printer_info(info, usage, network);
+    CHECK(p.name == "Werkstatt");
+    CHECK(p.type == "z18_6");
+    CHECK(p.firmware == "2.6.3.736");
+    CHECK(p.ip == "192.0.2.7");
+    CHECK(p.connection == "wifi");
+    CHECK(p.has_usage);
+    CHECK(p.mass_g == 372.5);
+
+    // A read that failed leaves its fields empty.
+    const kaiten::PrinterInfo q = kaiten::parse_printer_info(info, nlohmann::json(), nlohmann::json());
+    CHECK_FALSE(q.has_usage);
+    CHECK(q.connection.empty());
+    CHECK(kaiten::firmware_text("2.6.3.736") == "2.6.3.736");
+    CHECK(kaiten::result_of({{"result", {{"a", 1}}}, {"id", 3}}) == nlohmann::json({{"a", 1}}));
+}

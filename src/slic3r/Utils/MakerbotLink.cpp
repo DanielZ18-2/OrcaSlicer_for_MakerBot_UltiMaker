@@ -197,6 +197,52 @@ Request filament_slip_request(bool detect)
 Request analytics_request(bool on) { return {"set_analytics_enabled", {{"enabled", on}}}; }
 Request reflector_request(bool on) { return {"set_reflector_enabled", {{"enabled", on}}}; }
 
+const nlohmann::json& result_of(const nlohmann::json& response)
+{
+    if (response.is_object() && response.contains("result"))
+        return response["result"];
+    return response;
+}
+
+std::string firmware_text(const nlohmann::json& fv)
+{
+    if (fv.is_string())
+        return fv.get<std::string>();
+    if (!fv.is_object())
+        return {};
+    auto part = [&fv](const char* key) {
+        return fv.contains(key) && fv[key].is_number_integer() ? std::to_string(fv[key].get<long long>()) : std::string("0");
+    };
+    return part("major") + "." + part("minor") + "." + part("bugfix") + "." + part("build");
+}
+
+PrinterInfo parse_printer_info(const nlohmann::json& info, const nlohmann::json& usage, const nlohmann::json& network)
+{
+    PrinterInfo p;
+    auto text = [](const nlohmann::json& j, const char* key) {
+        return j.is_object() && j.contains(key) && j[key].is_string() ? j[key].get<std::string>() : std::string();
+    };
+    auto number = [](const nlohmann::json& j, const char* key, double& out) {
+        if (!j.is_object() || !j.contains(key) || !j[key].is_number())
+            return false;
+        out = j[key].get<double>();
+        return true;
+    };
+    p.name = text(info, "machine_name");
+    p.type = text(info, "machine_type");
+    if (p.type.empty())
+        p.type = text(info, "bot_type");
+    if (info.is_object() && info.contains("firmware_version"))
+        p.firmware = firmware_text(info["firmware_version"]);
+    p.ip         = text(info, "ip");
+    p.connection = text(network, "state");
+    const bool d = number(usage, "extrusion_distance_mm", p.distance_mm);
+    const bool m = number(usage, "extrusion_mass_g", p.mass_g);
+    const bool t = number(usage, "extrusion_time_s", p.time_s);
+    p.has_usage  = d || m || t;
+    return p;
+}
+
 } // namespace kaiten
 
 // -- Birdwing Raw SSL RPC Client -----------------------------------------------
