@@ -50,6 +50,9 @@ protected:
     std::string m_api_password;
 
 	bool        m_ssl_revoke_best_effort;
+	// MakerBot / UltiMaker Fork: what test() found out about newer firmware,
+	// shown with the success message; empty when there is none.
+	mutable std::string m_firmware_note;
 
 	bool makeGriffinCompatible(std::string filepath) const;
    

@@ -1,8 +1,13 @@
 #include "UltiMaker.hpp"
 
 #include <algorithm>
+#include <boost/algorithm/string/classification.hpp>
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/algorithm/string/replace.hpp>
+#include <boost/algorithm/string/split.hpp>
+#include <boost/algorithm/string/trim.hpp>
+#include <cstdlib>
+#include <vector>
 #include <cstdio>
 #include <cassert>
 #include <ctime>
@@ -36,6 +41,40 @@
 #include <string>
 
 namespace Slic3r {
+
+// MakerBot / UltiMaker Fork: the body of a GET that answers with a JSON
+// string, without its quotes; empty on any error. Read without credentials:
+// the API asks for them on PUT, POST and DELETE only.
+static std::string get_api_string(const std::string &url)
+{
+	std::string value;
+	Http::get(url)
+		.on_complete([&value](std::string body, unsigned) { value = body; })
+		.on_error([&url](std::string, std::string error, unsigned status) {
+			BOOST_LOG_TRIVIAL(info) << boost::format("UltiMaker: %1% not read: %2%, HTTP %3%") % url % error % status;
+		})
+		.perform_sync();
+	boost::algorithm::trim(value);
+	if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
+		value = value.substr(1, value.size() - 2);
+	return value;
+}
+
+// MakerBot / UltiMaker Fork: whether firmware version a ("5.2.11.20190503")
+// is older than b, comparing the dot-separated numbers in turn.
+static bool firmware_is_older(const std::string &a, const std::string &b)
+{
+	std::vector<std::string> pa, pb;
+	boost::algorithm::split(pa, a, boost::is_any_of("."));
+	boost::algorithm::split(pb, b, boost::is_any_of("."));
+	for (size_t i = 0; i < std::max(pa.size(), pb.size()); ++i) {
+		const long x = i < pa.size() ? std::strtol(pa[i].c_str(), nullptr, 10) : 0;
+		const long y = i < pb.size() ? std::strtol(pb[i].c_str(), nullptr, 10) : 0;
+		if (x != y)
+			return x < y;
+	}
+	return false;
+}
 
 UltiMaker::UltiMaker(DynamicPrintConfig *config) :
 	
@@ -102,12 +141,31 @@ bool UltiMaker::test(wxString &msg) const
 	std::string auth_result = test_auth();
 	if ( !boost::starts_with(auth_result,"OK") ) { msg = GUI::from_u8(auth_result); res = false; };
     BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Auth test result: %2%") % name % auth_result;
+
+	// MakerBot / UltiMaker Fork: newer firmware is reported with the test,
+	// as Cura's FirmwareUpdateChecker reports it. The printer names the
+	// version it runs (GET /system/firmware) and the one its stable release
+	// path offers (GET /system/firmware/stable, "the version available for
+	// updating to"). Nothing is installed from here.
+	m_firmware_note.clear();
+	if (res) {
+		const std::string running   = get_api_string((boost::format("http://%1%/api/v1/system/firmware") % host).str());
+		const std::string available = get_api_string((boost::format("http://%1%/api/v1/system/firmware/stable") % host).str());
+		BOOST_LOG_TRIVIAL(info) << boost::format("%1%: firmware %2%, stable %3%") % name % running % available;
+		if (!running.empty() && !available.empty() && firmware_is_older(running, available))
+			// TRN %1% is the firmware version on the printer, %2% the newer one it offers.
+			m_firmware_note = GUI::format(_u8L("The printer runs firmware %1%; version %2% is available. Update it on the printer."),
+			                              running, available);
+	}
     return res;
 }
 
 
 wxString UltiMaker::get_test_ok_msg () const
 {
+	// MakerBot / UltiMaker Fork: with the firmware note of the last test().
+	if (!m_firmware_note.empty())
+		return _L("Connection to UltiMaker works correctly.") + "\n\n" + GUI::from_u8(m_firmware_note);
 	return _L("Connection to UltiMaker works correctly.");
 }
 
