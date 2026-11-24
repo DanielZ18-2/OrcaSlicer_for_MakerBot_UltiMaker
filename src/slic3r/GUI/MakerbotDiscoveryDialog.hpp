@@ -72,6 +72,7 @@ private:
 
     wxListCtrl*  m_list   { nullptr };
     wxStaticText* m_status { nullptr };
+    wxStaticText* m_usb_hint { nullptr }; // shown when no MakerBot answered
     wxButton*    m_ok     { nullptr };
     wxButton*    m_rescan { nullptr };
     wxTimer      m_timer;

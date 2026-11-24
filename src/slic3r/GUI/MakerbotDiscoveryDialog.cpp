@@ -74,6 +74,12 @@ MakerbotDiscoveryDialog::MakerbotDiscoveryDialog(wxWindow* parent, int filter)
 
     // -- Status line -----------------------------------------------------------
     m_status = new wxStaticText(this, wxID_ANY, _L("Scanning network..."));
+    // A Birdwing printer that is not on the network yet: Wi-Fi via USB
+    m_usb_hint = new wxStaticText(this, wxID_ANY,
+        _L("No MakerBot on the network yet? A Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) can be put on "
+           "Wi-Fi over its USB cable: close this window and click \"Wi-Fi via USB...\" next to the host name."));
+    m_usb_hint->Wrap(560);
+    m_usb_hint->Hide();
 
     // -- Buttons ---------------------------------------------------------------
     m_rescan = new wxButton(this, wxID_ANY, _L("Rescan"));
@@ -89,6 +95,7 @@ MakerbotDiscoveryDialog::MakerbotDiscoveryDialog(wxWindow* parent, int filter)
 
     auto main_sizer = new wxBoxSizer(wxVERTICAL);
     main_sizer->Add(m_status, 0, wxALL | wxEXPAND, 8);
+    main_sizer->Add(m_usb_hint, 0, wxLEFT | wxRIGHT | wxEXPAND, 8);
     main_sizer->Add(m_list,   1, wxALL | wxEXPAND, 8);
     main_sizer->Add(btn_sizer, 0, wxEXPAND);
     SetSizerAndFit(main_sizer);
@@ -119,6 +126,7 @@ void MakerbotDiscoveryDialog::start_discovery()
     m_results.clear();
     m_list->DeleteAllItems();
     m_ok->Disable();
+    m_usb_hint->Hide();
     m_status->SetLabel(_L("Scanning network for MakerBot and UltiMaker printers..."));
 
     m_thread = std::thread([this] {
@@ -143,6 +151,8 @@ void MakerbotDiscoveryDialog::start_discovery()
                 n == 0 ? _L("No printers found. Check network and try Rescan.")
                        : wxString::Format(_L("Found %d printer(s). Select one and click Select."), n));
             m_status->Refresh();
+            m_usb_hint->Show(n == 0 && m_filter != 1);
+            Layout();
             if (n > 0) m_list->SetItemState(0, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED);
         });
     });

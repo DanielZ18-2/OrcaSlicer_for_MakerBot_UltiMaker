@@ -1,0 +1,494 @@
+// MakerBot / UltiMaker Fork - Wi-Fi setup over USB (Birdwing).
+// The printer side is simulated: FakeKaiten answers like kaiten 2.6.3
+// (json.dumps style, notifications in between, stale answers, raw camera
+// data) and cuts its output into arbitrary pieces.
+
+#include <catch2/catch_all.hpp>
+
+#include "slic3r/Utils/KaitenUsb.hpp"
+
+#include <boost/asio.hpp>
+#include <boost/filesystem.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <fstream>
+#include <mutex>
+#include <string>
+#include <random>
+#include <thread>
+#include <vector>
+
+#if defined(__linux__)
+#  include <unistd.h>
+#endif
+
+using namespace Slic3r;
+using nlohmann::json;
+
+namespace {
+
+const char* const GOOD_PASSWORD = "Richtig-Passwort-\xc3\xa4\xc3\xb6"; // with umlauts
+const char* const NET_PATH      = "/net/connman/service/wifi_0011_436166e9_managed_psk";
+
+// kaiten answers with Python's json.dumps: ", " and ": " separators.
+std::string kaiten_dump(const json& j)
+{
+    std::string s = j.dump(-1, ' ', true);
+    std::string out;
+    bool in_str = false, esc = false;
+    for (char c : s) {
+        out.push_back(c);
+        if (in_str) {
+            if (esc) esc = false;
+            else if (c == '\\') esc = true;
+            else if (c == '"') in_str = false;
+            continue;
+        }
+        if (c == '"') in_str = true;
+        else if (c == ',' || c == ':') out.push_back(' ');
+    }
+    return out;
+}
+
+class FakeKaiten : public KaitenUsbTransport
+{
+public:
+    size_t chunk { 0 };          // 0: hand out everything at once
+    bool   answer { true };      // false: swallow requests (timeout tests)
+    bool   gone { false };       // read() reports a vanished device
+    bool   noise { true };       // notifications, stale answers, camera data
+
+    std::vector<std::string> raw_requests;
+
+    bool open(std::string&, OpenError& kind) override { kind = OpenError::None; return true; }
+    void close() override {}
+
+    bool write(const std::string& data, int, std::string& error) override
+    {
+        std::lock_guard<std::mutex> lk(m_mutex);
+        raw_requests.push_back(data);
+        const json req = json::parse(data, nullptr, false);
+        if (req.is_discarded()) {
+            error = "fake: unparsable request";
+            return false;
+        }
+        if (!answer)
+            return true;
+        if (noise) {
+            push(json{{"jsonrpc", "2.0"}, {"method", "system_notification"},
+                      {"params", {{"info", {{"ip", ""}, {"machine_type", "moose"}, {"current_process", nullptr}}}}}});
+            push(json{{"jsonrpc", "2.0"}, {"result", true}, {"id", 7}}); // stale, from an earlier session
+            // a camera frame: notification, 16 header bytes, raw data full of JSON-looking bytes
+            push(json{{"jsonrpc", "2.0"}, {"method", "camera_frame"}, {"params", {{"width", 2}, {"height", 1}}}});
+            const std::string raw = "{\"x\": [}\"\\";
+            const size_t total = 16 + raw.size();
+            std::string header(16, '\0');
+            header[0] = char((total >> 24) & 0xff);
+            header[1] = char((total >> 16) & 0xff);
+            header[2] = char((total >> 8) & 0xff);
+            header[3] = char(total & 0xff);
+            m_out += header + raw;
+        }
+        const long long id = req["id"].get<long long>();
+        const std::string method = req["method"].get<std::string>();
+        const json& params = req["params"];
+        if (method == "handshake") {
+            reply(id, json{{"machine_type", "moose"}, {"machine_name", "Testdrucker"}, {"vid", 9153}, {"pid", 6},
+                           {"iserial", "23C10006000000000042"}, {"ip", ""}, {"api_version", "1.0.0"},
+                           {"firmware_version", {{"major", 2}, {"minor", 6}, {"bugfix", 3}, {"build", 736}}}});
+        } else if (method == "network_state") {
+            reply(id, json{{"state", "offline"}, {"wifi", "enabled"}, {"tethering", false}, {"tether_name", ""}});
+        } else if (method == "wifi_scan") {
+            reply(id, json::array({
+                json{{"path", NET_PATH}, {"name", "Caf\xc3\xa9"}, {"strength", 40}, {"password", "required"}},
+                json{{"path", "/net/connman/service/wifi_0011_hidden_managed_psk"}, {"name", ""}, {"strength", 90}, {"password", "required"}},
+                json{{"path", "/net/connman/service/wifi_0011_4f66666e_managed_none"}, {"name", "Offen"}, {"strength", 70}, {"password", "none"}},
+                json{{"path", "/net/connman/service/wifi_0022_436166e9_managed_psk"}, {"name", "Caf\xc3\xa9"}, {"strength", 75}, {"password", "required"}},
+            }));
+        } else if (method == "wifi_connect") {
+            const std::string pw = params.is_array() && params.size() > 1 && params[1].is_string() ? params[1].get<std::string>() : "";
+            if (pw == GOOD_PASSWORD)
+                reply(id, json{{"state", "wifi"}, {"ip", "192.0.2.55"}, {"name", "Caf\xc3\xa9"}, {"static", false}});
+            else
+                push_error(id, 52, "invalid wifi password");
+        } else if (method == "ping") {
+            reply(id, true);
+        } else {
+            push_error(id, -32601, "method not found");
+        }
+        m_cv.notify_all();
+        return true;
+    }
+
+    bool read(std::string& out, int timeout_ms, std::string& error) override
+    {
+        std::unique_lock<std::mutex> lk(m_mutex);
+        m_cv.wait_for(lk, std::chrono::milliseconds(timeout_ms), [&] { return !m_out.empty() || gone; });
+        if (gone) {
+            error = "USB device disconnected";
+            return false;
+        }
+        const size_t n = chunk == 0 ? m_out.size() : std::min(chunk, m_out.size());
+        out.append(m_out, 0, n);
+        m_out.erase(0, n);
+        return true;
+    }
+
+    void vanish()
+    {
+        std::lock_guard<std::mutex> lk(m_mutex);
+        gone = true;
+        m_cv.notify_all();
+    }
+
+private:
+    void push(const json& j) { m_out += kaiten_dump(j); }
+    void reply(long long id, const json& result) { push(json{{"jsonrpc", "2.0"}, {"result", result}, {"id", id}}); }
+    void push_error(long long id, int code, const std::string& msg)
+    {
+        push(json{{"jsonrpc", "2.0"}, {"error", {{"code", code}, {"message", msg}}}, {"id", id}});
+    }
+
+    std::mutex              m_mutex;
+    std::condition_variable m_cv;
+    std::string             m_out;
+};
+
+struct SessionRig
+{
+    // the session goes first on destruction: its stop() still logs
+    std::vector<std::string> log;
+    std::vector<std::string> notifications;
+    std::mutex               mutex;
+    FakeKaiten*              fake { nullptr };
+    std::unique_ptr<KaitenUsbSession> session;
+
+    ~SessionRig() { session.reset(); }
+
+    explicit SessionRig(size_t chunk)
+    {
+        auto f = std::make_unique<FakeKaiten>();
+        f->chunk = chunk;
+        fake     = f.get();
+        session  = std::make_unique<KaitenUsbSession>(std::move(f));
+        session->set_log_sink([this](const std::string& l) { std::lock_guard<std::mutex> lk(mutex); log.push_back(l); });
+        session->set_notification_callback([this](const std::string& m, const json&) {
+            std::lock_guard<std::mutex> lk(mutex);
+            notifications.push_back(m);
+        });
+        std::string err;
+        KaitenUsbTransport::OpenError kind;
+        REQUIRE(session->start(err, kind));
+    }
+};
+
+} // namespace
+
+TEST_CASE("kaiten framing survives every split point", "[KaitenUsb]")
+{
+    const std::string a = "{\"jsonrpc\": \"2.0\", \"result\": {\"name\": \"a}b{c\\\"d\", \"l\": [1, {\"x\": []}]}, \"id\": 5}";
+    const std::string b = "{\"jsonrpc\": \"2.0\", \"method\": \"system_notification\", \"params\": {\"info\": {}}}";
+    const std::string stream = a + "\n" + b + " [1, 2]";
+    for (size_t cut = 0; cut <= stream.size(); ++cut) {
+        KaitenJsonFramer f;
+        std::vector<std::string> out;
+        REQUIRE(f.feed(stream.data(), cut, out));
+        REQUIRE(f.feed(stream.data() + cut, stream.size() - cut, out));
+        REQUIRE(out.size() == 3);
+        CHECK(out[0] == a);
+        CHECK(out[1] == b);
+        CHECK(out[2] == "[1, 2]");
+        CHECK(f.idle());
+    }
+}
+
+TEST_CASE("kaiten framing steps over raw camera data and limits sizes", "[KaitenUsb]")
+{
+    const std::string note = "{\"jsonrpc\": \"2.0\", \"method\": \"camera_frame\", \"params\": {}}";
+    const std::string raw  = "{{{\"\"\\";
+    std::string header(16, '\0');
+    header[3] = char(16 + raw.size());
+    const std::string next = "{\"id\": 1, \"result\": 2, \"jsonrpc\": \"2.0\"}";
+    const std::string stream = note + header + raw + next;
+    for (size_t step : { size_t(1), size_t(3), size_t(17), stream.size() }) {
+        KaitenJsonFramer f;
+        std::vector<std::string> out;
+        for (size_t i = 0; i < stream.size(); i += step)
+            REQUIRE(f.feed(stream.data() + i, std::min(step, stream.size() - i), out));
+        REQUIRE(out.size() == 2);
+        CHECK(out[1] == next);
+    }
+    KaitenJsonFramer small(64);
+    std::vector<std::string> out;
+    const std::string big = "{\"k\": \"" + std::string(100, 'x') + "\"}";
+    CHECK_FALSE(small.feed(big.data(), big.size(), out));
+    CHECK(out.empty());
+    REQUIRE(small.feed(next.data(), next.size(), out));
+    CHECK(out.size() == 1);
+}
+
+TEST_CASE("USB requests are ASCII only and never a multiple of 512 bytes", "[KaitenUsb]")
+{
+    const std::string req = kaiten_usb_build_request(12, "wifi_connect",
+                                                     json::array({ NET_PATH, std::string(GOOD_PASSWORD) + "\xe2\x82\xac\xf0\x9f\x98\x80" }));
+    for (unsigned char c : req)
+        REQUIRE(c < 0x80);
+    CHECK_THAT(req, Catch::Matchers::ContainsSubstring("\\u00e4"));
+    CHECK_THAT(req, Catch::Matchers::ContainsSubstring("\\ud83d\\ude00"));
+    const json back = json::parse(req);
+    CHECK(back["params"][1].get<std::string>() == std::string(GOOD_PASSWORD) + "\xe2\x82\xac\xf0\x9f\x98\x80");
+
+    // find a parameter length that lands exactly on 512 bytes
+    bool hit = false;
+    for (size_t n = 0; n < 600 && !hit; ++n) {
+        const json params = json::array({ std::string(n, 'a') });
+        const std::string plain = json{{"jsonrpc", "2.0"}, {"method", "ping"}, {"id", 1}, {"params", params}}.dump(-1, ' ', true);
+        if (plain.size() == 512) {
+            const std::string r = kaiten_usb_build_request(1, "ping", params);
+            CHECK(r.size() == 513);
+            CHECK(r.back() == ' ');
+            CHECK_FALSE(json::parse(r, nullptr, false).is_discarded());
+            hit = true;
+        }
+    }
+    CHECK(hit);
+}
+
+TEST_CASE("only the Wi-Fi allow-list goes out over USB", "[KaitenUsb]")
+{
+    std::string why;
+    for (const char* m : { "handshake", "ping", "network_state", "wifi_scan", "wifi_enable" })
+        CHECK(kaiten_usb_method_allowed(m, json::object(), why));
+    CHECK(kaiten_usb_method_allowed("wifi_connect", json::array({ NET_PATH, "x" }), why));
+    CHECK(kaiten_usb_method_allowed("wifi_forget", json{{"path", NET_PATH}}, why));
+    for (const char* m : { "update_mac_address", "set_keys", "record_serial_dict", "get_unique_identifiers",
+                           "wifi_reset", "wifi_disconnect", "wifi_disable", "set_static_ipv4", "add_local_auth",
+                           "load_filament", "print", "birdwing_list", "connman_get_services" })
+        CHECK_FALSE(kaiten_usb_method_allowed(m, json::object(), why));
+    CHECK_FALSE(kaiten_usb_method_allowed("wifi_forget", json::object(), why));   // would forget the current network
+    CHECK_FALSE(kaiten_usb_method_allowed("wifi_forget", json::array({ "" }), why));
+    CHECK_FALSE(kaiten_usb_method_allowed("wifi_connect", json::array(), why));
+    CHECK_FALSE(kaiten_usb_method_allowed("network_state", json("x"), why));
+
+    SessionRig rig(0);
+    json resp;
+    std::string err;
+    CHECK_FALSE(rig.session->call("set_keys", json{{"ssl_key", "x"}}, resp, err, 1000));
+    CHECK_FALSE(rig.session->call("wifi_forget", json::array(), resp, err, 1000));
+    CHECK(rig.fake->raw_requests.empty()); // refused before the printer sees anything
+}
+
+TEST_CASE("a Wi-Fi setup runs through the simulated printer", "[KaitenUsb]")
+{
+    for (size_t chunk : { size_t(0), size_t(1), size_t(7), size_t(512) }) {
+        SessionRig rig(chunk);
+        json resp;
+        std::string err;
+
+        REQUIRE(rig.session->call("handshake", json::object(), resp, err, 5000));
+        CHECK(resp["result"]["machine_type"] == "moose");
+
+        REQUIRE(rig.session->call("network_state", json::object(), resp, err, 5000));
+        KaitenNetworkState st;
+        REQUIRE(kaiten_parse_network_state(resp["result"], st));
+        CHECK(st.state == "offline");
+        CHECK(st.wifi == "enabled");
+        CHECK_FALSE(st.tethering);
+
+        REQUIRE(rig.session->call("wifi_scan", json::array({ true }), resp, err, 5000));
+        const auto nets = kaiten_parse_wifi_scan(resp["result"]);
+        REQUIRE(nets.size() == 2);                    // hidden dropped, two "Cafe" merged
+        CHECK(nets[0].name == "Caf\xc3\xa9");
+        CHECK(nets[0].strength == 75);                // the stronger one survives
+        CHECK(nets[1].password == "none");
+
+        REQUIRE(rig.session->call("wifi_connect", json::array({ NET_PATH, "falsch-falsch" }), resp, err, 5000));
+        CHECK(kaiten_response_error_code(resp) == 52);
+
+        REQUIRE(rig.session->call("wifi_connect", json::array({ NET_PATH, GOOD_PASSWORD }), resp, err, 5000));
+        CHECK(kaiten_response_error_code(resp) == 0);
+        CHECK(resp["result"]["ip"] == "192.0.2.55");
+
+        // every request reached the printer in one piece, ASCII only
+        for (const std::string& r : rig.fake->raw_requests) {
+            CHECK(r.size() % 512 != 0);
+            for (unsigned char c : r)
+                CHECK(c < 0x80);
+        }
+        std::lock_guard<std::mutex> lk(rig.mutex);
+        CHECK(std::count(rig.notifications.begin(), rig.notifications.end(), "system_notification") >= 5);
+        CHECK(rig.session->messages_received() >= 15);
+    }
+}
+
+TEST_CASE("the Wi-Fi password never reaches the log", "[KaitenUsb][Security]")
+{
+    SessionRig rig(3);
+    json resp;
+    std::string err;
+    REQUIRE(rig.session->call("wifi_connect", json::array({ NET_PATH, GOOD_PASSWORD }), resp, err, 5000));
+    rig.fake->answer = false;
+    CHECK_FALSE(rig.session->call("wifi_connect", json::array({ NET_PATH, GOOD_PASSWORD }), resp, err, 300));
+    CHECK(err == "timeout");
+    rig.session->stop();
+    std::lock_guard<std::mutex> lk(rig.mutex);
+    REQUIRE_FALSE(rig.log.empty());
+    for (const std::string& line : rig.log) {
+        CHECK(line.find("Richtig") == std::string::npos);
+        CHECK(line.find("Passwort") == std::string::npos);
+        CHECK(line.find("connman") == std::string::npos); // no parameters at all
+    }
+}
+
+TEST_CASE("timeouts and a vanished device end a call", "[KaitenUsb]")
+{
+    SessionRig rig(0);
+    json resp;
+    std::string err;
+    rig.fake->answer = false;
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 300));
+    CHECK(err == "timeout");
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(3));
+
+    std::thread killer([&] { std::this_thread::sleep_for(std::chrono::milliseconds(100)); rig.fake->vanish(); });
+    CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 5000));
+    killer.join();
+    CHECK(err == "USB device disconnected");
+    CHECK_FALSE(rig.session->alive());
+    CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 100));
+}
+
+TEST_CASE("kaiten results and errors are read defensively", "[KaitenUsb]")
+{
+    KaitenNetworkState st;
+    CHECK_FALSE(kaiten_parse_network_state(json::array(), st));
+    CHECK_FALSE(kaiten_parse_network_state(json{{"wifi", "enabled"}}, st));
+    REQUIRE(kaiten_parse_network_state(json{{"state", "ethernet"}, {"ip", "192.0.2.9"}, {"wifi", "enabled"},
+                                            {"service_hash", "eth"}, {"tethering", false}}, st));
+    CHECK(st.ip == "192.0.2.9");
+    CHECK(kaiten_parse_wifi_scan(json::object()).empty());
+    CHECK(kaiten_response_error_code(json{{"jsonrpc", "2.0"}, {"result", nullptr}, {"id", 1}}) == 0);
+    const json e55 = json{{"error", {{"code", 55}, {"message", "wifi error"}, {"data", {"connect-failed"}}}}};
+    CHECK(kaiten_response_error_code(e55) == 55);
+    CHECK_THAT(kaiten_response_error_message(e55), Catch::Matchers::ContainsSubstring("connect-failed"));
+    CHECK(kaiten_response_error_code(json{{"error", "odd"}}) == -1);
+
+    CHECK(kaiten_wifi_password_plausible("12345678"));
+    CHECK(kaiten_wifi_password_plausible(std::string(64, 'a')));
+    CHECK_FALSE(kaiten_wifi_password_plausible(std::string(64, 'x')));
+    CHECK_FALSE(kaiten_wifi_password_plausible("1234567"));
+    CHECK_FALSE(kaiten_wifi_password_plausible(GOOD_PASSWORD)); // umlauts: allowed, but only with a warning
+
+    std::string secret = "geheim";
+    kaiten_wipe(secret);
+    CHECK(secret.empty());
+}
+
+TEST_CASE("the network check asks kaiten's handshake", "[KaitenUsb]")
+{
+    namespace asio = boost::asio;
+    using tcp = asio::ip::tcp;
+    asio::io_context io;
+    tcp::acceptor acceptor(io, tcp::endpoint(asio::ip::make_address("127.0.0.1"), 0));
+    const int port = acceptor.local_endpoint().port();
+    std::thread printer([&] {
+        tcp::socket s(io);
+        acceptor.accept(s);
+        char buf[512];
+        boost::system::error_code ec;
+        const size_t n = s.read_some(asio::buffer(buf), ec); // the request, in one piece
+        const json req = json::parse(std::string(buf, n), nullptr, false);
+        const long long id = req.is_object() && req.contains("id") ? req["id"].get<long long>() : -1;
+        const std::string answer = kaiten_dump(json{{"jsonrpc", "2.0"}, {"result",
+            {{"machine_type", "moose"}, {"iserial", "23C10006000000000042"}, {"vid", 9153}}}, {"id", id}});
+        const std::string note = kaiten_dump(json{{"jsonrpc", "2.0"}, {"method", "state_notification"}, {"params", {}}});
+        asio::write(s, asio::buffer(note + answer.substr(0, 10)), ec);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        asio::write(s, asio::buffer(answer.substr(10)), ec);
+    });
+    json result;
+    std::string err;
+    REQUIRE(kaiten_tcp_handshake("127.0.0.1", 3000, result, err, port));
+    printer.join();
+    CHECK(result["machine_type"] == "moose");
+
+    // nobody listening: a quick, clean failure
+    tcp::acceptor closed(io, tcp::endpoint(asio::ip::make_address("127.0.0.1"), 0));
+    const int dead_port = closed.local_endpoint().port();
+    closed.close();
+    CHECK_FALSE(kaiten_tcp_handshake("127.0.0.1", 2000, result, err, dead_port));
+    CHECK_FALSE(err.empty());
+}
+
+TEST_CASE("model table and udev rule", "[KaitenUsb]")
+{
+    CHECK(kaiten_usb_model_name(0x0006) == "MakerBot Replicator Z18");
+    CHECK(kaiten_usb_is_kaiten_pid(0x0004));
+    CHECK(kaiten_usb_is_kaiten_pid(0x000B));
+    CHECK(kaiten_usb_is_kaiten_pid(0x0123)); // unknown Birdwing range
+    CHECK_FALSE(kaiten_usb_is_kaiten_pid(0xB017)); // Replicator 2X (serial, no kaiten)
+    CHECK_FALSE(kaiten_usb_is_kaiten_pid(0x0002)); // Digitizer
+    CHECK_FALSE(kaiten_usb_is_untested_pid(0x0006));
+    CHECK(kaiten_usb_is_untested_pid(0x000F));
+    CHECK_THAT(kaiten_usb_udev_rule(), Catch::Matchers::ContainsSubstring("TAG+=\"uaccess\""));
+    CHECK_THAT(kaiten_usb_udev_commands(), Catch::Matchers::ContainsSubstring("/etc/udev/rules.d/71-makerbot-birdwing.rules"));
+}
+
+#if defined(__linux__)
+TEST_CASE("Birdwing printers are found in sysfs", "[KaitenUsb]")
+{
+    namespace bfs = boost::filesystem;
+    std::random_device rd;
+    const bfs::path base = bfs::temp_directory_path() / ("kaiten-usb-" + std::to_string(rd()) + "-" + std::to_string(rd()));
+    const bfs::path sys = base / "sys", dev = base / "dev";
+    auto put = [](const bfs::path& p, const std::string& text) {
+        bfs::create_directories(p.parent_path());
+        std::ofstream(p.string()) << text << "\n";
+    };
+    // the Z18, with usblp bound
+    put(sys / "1-4" / "idVendor", "23c1");
+    put(sys / "1-4" / "idProduct", "0006");
+    put(sys / "1-4" / "busnum", "1");
+    put(sys / "1-4" / "devnum", "9");
+    put(sys / "1-4" / "serial", "23C10006000000000042");
+    put(sys / "1-4:1.0" / "bInterfaceNumber", "00");
+    put(sys / "1-4:1.0" / "bInterfaceClass", "07");
+    put(sys / "1-4:1.0" / "ep_01" / "type", "Bulk");
+    put(sys / "1-4:1.0" / "ep_01" / "direction", "out");
+    put(sys / "1-4:1.0" / "ep_01" / "bEndpointAddress", "01");
+    put(sys / "1-4:1.0" / "ep_01" / "wMaxPacketSize", "0200");
+    put(sys / "1-4:1.0" / "ep_82" / "type", "Bulk");
+    put(sys / "1-4:1.0" / "ep_82" / "direction", "in");
+    put(sys / "1-4:1.0" / "ep_82" / "bEndpointAddress", "82");
+    bfs::create_directories(base / "drivers" / "usblp");
+    bfs::create_symlink(base / "drivers" / "usblp", sys / "1-4:1.0" / "driver");
+    put(dev / "001" / "009", "");
+    // not ours: a Replicator 2X, another vendor, a root hub
+    put(sys / "1-5" / "idVendor", "23c1");
+    put(sys / "1-5" / "idProduct", "b017");
+    put(sys / "1-6" / "idVendor", "046d");
+    put(sys / "1-6" / "idProduct", "c52b");
+    put(sys / "usb1" / "idVendor", "1d6b");
+
+    const auto found = kaiten_usb_enumerate(sys.string(), dev.string());
+    REQUIRE(found.size() == 1);
+    const KaitenUsbDeviceInfo& d = found[0];
+    CHECK(d.locator == "1-4");
+    CHECK(d.pid == 0x0006);
+    CHECK(d.model == "MakerBot Replicator Z18");
+    CHECK(d.node == (dev / "001" / "009").string());
+    CHECK(d.interface_number == 0);
+    CHECK(d.interface_class == 7);
+    CHECK(d.ep_in == 0x82);
+    CHECK(d.ep_out == 0x01);
+    CHECK(d.max_packet_out == 512);
+    CHECK(d.kernel_driver == "usblp");
+    CHECK(d.serial_tail == "0042");
+    CHECK(d.usable());
+    CHECK(d.accessible == (::access(d.node.c_str(), R_OK | W_OK) == 0));
+    bfs::remove_all(base);
+}
+#endif

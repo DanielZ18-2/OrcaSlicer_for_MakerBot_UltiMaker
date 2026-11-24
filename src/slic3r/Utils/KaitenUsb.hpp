@@ -1,0 +1,262 @@
+#ifndef slic3r_KaitenUsb_hpp_
+#define slic3r_KaitenUsb_hpp_
+
+// MakerBot / UltiMaker Fork - Wi-Fi setup over USB for Birdwing printers
+// (Replicator 5th Gen, Mini, Mini+, Z18, Replicator+).
+//
+// The printer firmware loads one USB gadget, g_3dprinter (vendor 0x23C1,
+// product = model id), with a single printer-class interface (07/01/02)
+// and one bulk IN plus one bulk OUT endpoint. kaiten, the printer's
+// server, reads that channel as /dev/g_3dprinter and speaks the same
+// JSON-RPC 2.0 as on TCP port 9999 -- but the USB client starts at
+// privilege level 2 and counts as secure, so wifi_scan / wifi_connect
+// work without pairing or a button press (firmware 2.6.3: kaiten/server.py
+// connect_usb, kaiten/dbus.py wifi_connect).
+//
+// Rules this code keeps, because the printer side is fragile (kaiten
+// json_reader.py / jsonrpc.py / usb.py):
+//   * kaiten frames messages by counting braces, no newline needed;
+//   * every request is ASCII only (non-ASCII escaped as \uXXXX), small,
+//     and never a multiple of 512 bytes long (a short packet ends it);
+//   * the host keeps reading all the time: kaiten pushes a
+//     system_notification every 1.5 s and drops a USB client whose
+//     messages cannot be written for 5 s;
+//   * only an allow-list of methods is ever sent -- the USB channel also
+//     offers factory calls (MAC address, keys, serial) that must never
+//     be reached from Orca;
+//   * passwords are never logged and never stored.
+
+#include <nlohmann/json.hpp>
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace Slic3r {
+
+// -- Framing ------------------------------------------------------------------
+// Splits a byte stream into complete top-level JSON texts by counting braces
+// and brackets outside of strings, like kaiten's own JsonReader. Whitespace
+// between messages is dropped. After a "camera_frame" notification kaiten
+// sends 16 header bytes plus raw pixel data; skip_camera_frame() makes the
+// framer step over them (the first 4 header bytes, big endian, give the size
+// of header + frame).
+class KaitenJsonFramer
+{
+public:
+    explicit KaitenJsonFramer(size_t max_message = 1u << 20);
+
+    // Appends every completed message to `out`. Returns false when a message
+    // grew beyond max_message; the framer then resets itself.
+    bool feed(const char* data, size_t len, std::vector<std::string>& out);
+    void reset();
+    void skip_camera_frame();
+    bool idle() const { return m_depth == 0 && m_buffer.empty() && m_raw_left == 0 && !m_raw_header; }
+
+private:
+    size_t      m_max;
+    std::string m_buffer;
+    int         m_depth { 0 };
+    bool        m_in_string { false };
+    bool        m_escaped { false };
+    // raw skipping after camera_frame
+    bool        m_raw_header { false };
+    std::string m_raw_header_bytes;
+    size_t      m_raw_left { 0 };
+};
+
+// -- Models ---------------------------------------------------------------------
+static constexpr uint16_t KAITEN_USB_VID = 0x23C1;
+
+// True for the product ids of the kaiten printers (5th generation and
+// Method family) and for 0x000C..0x0FFF, which MakerBot Desktop already
+// treated as "unknown Birdwing" (conveyor/machine/port/usb.py).
+bool        kaiten_usb_is_kaiten_pid(uint16_t pid);
+// Display name, e.g. "MakerBot Replicator Z18"; "" for unknown ids.
+std::string kaiten_usb_model_name(uint16_t pid);
+// Method / Method X: recognised, but Wi-Fi over USB is untested there.
+bool        kaiten_usb_is_untested_pid(uint16_t pid);
+
+// -- Devices --------------------------------------------------------------------
+struct KaitenUsbDeviceInfo
+{
+    std::string   locator;          // Linux: sysfs name, e.g. "1-4.2"
+    std::string   node;             // Linux: /dev/bus/usb/BBB/DDD
+    uint16_t      vid { 0 };
+    uint16_t      pid { 0 };
+    std::string   model;            // kaiten_usb_model_name(pid) or "USB 23C1:XXXX"
+    std::string   serial_tail;      // last 4 characters of iSerial, for display only
+    int           interface_number { -1 };
+    int           interface_class { -1 };
+    unsigned char ep_in  { 0 };     // bEndpointAddress, direction bit set
+    unsigned char ep_out { 0 };
+    int           max_packet_out { 512 };
+    std::string   kernel_driver;    // e.g. "usblp", "" when none is bound
+    bool          accessible { false }; // this user may open the node read/write
+    bool          usable() const { return interface_number >= 0 && ep_in != 0 && ep_out != 0; }
+};
+
+// Enumerates kaiten printers on USB. Linux: reads sysfs (no root needed);
+// the roots can be replaced for tests. Other platforms: empty list.
+std::vector<KaitenUsbDeviceInfo> kaiten_usb_enumerate(const std::string& sysfs_root = "",
+                                                      const std::string& dev_root   = "");
+
+// Whether this build has a USB transport for the current platform.
+bool kaiten_usb_platform_supported();
+
+// The udev rule that lets the logged-in user open MakerBot USB devices
+// (systemd "uaccess"; the file number must stay below 73), and the shell
+// commands that install it. Shown to the user for copying, never run by Orca.
+std::string kaiten_usb_udev_rule();
+std::string kaiten_usb_udev_commands();
+// Alternative: membership in group "lp" (all USB printers, needs re-login).
+std::string kaiten_usb_group_commands();
+
+// -- Transport --------------------------------------------------------------------
+class KaitenUsbTransport
+{
+public:
+    enum class OpenError { None, Permission, Busy, Gone, Other };
+
+    virtual ~KaitenUsbTransport() = default;
+    virtual bool open(std::string& error, OpenError& kind) = 0;
+    // Sends all bytes or fails. A failure leaves the channel unusable.
+    virtual bool write(const std::string& data, int timeout_ms, std::string& error) = 0;
+    // Waits up to timeout_ms and appends whatever arrived (maybe nothing).
+    // Returns false only when the device is gone or the channel broke.
+    virtual bool read(std::string& out, int timeout_ms, std::string& error) = 0;
+    virtual void close() = 0;
+};
+
+// Native transport for the device (Linux: usbfs). nullptr when the
+// platform has none.
+std::unique_ptr<KaitenUsbTransport> kaiten_usb_make_transport(const KaitenUsbDeviceInfo& dev);
+
+// -- Requests -------------------------------------------------------------------
+// The only methods Orca sends over USB. Everything else is refused before
+// it reaches the printer. wifi_forget must name a path (without one kaiten
+// forgets the network it is connected to).
+bool        kaiten_usb_method_allowed(const std::string& method, const nlohmann::json& params,
+                                      std::string& why);
+// JSON-RPC 2.0 request, ASCII only, padded with one space when its length
+// is a multiple of 512.
+std::string kaiten_usb_build_request(long long id, const std::string& method,
+                                     const nlohmann::json& params);
+
+// -- Results --------------------------------------------------------------------
+struct KaitenNetworkState
+{
+    bool        valid { false };
+    std::string state;      // "offline", "wifi", "ethernet"
+    std::string wifi;       // "enabled", "disabled", "initializing", "borked"
+    std::string ip;
+    std::string name;       // SSID when state == "wifi"
+    bool        tethering { false };
+};
+bool kaiten_parse_network_state(const nlohmann::json& result, KaitenNetworkState& out);
+
+struct KaitenWifiNetwork
+{
+    std::string path;       // connman service path, the id for wifi_connect
+    std::string name;       // SSID
+    int         strength { 0 };
+    std::string password;   // "none", "stored", "required"
+};
+// Drops hidden networks (empty name), merges equal names (keeps the
+// strongest), sorts by strength.
+std::vector<KaitenWifiNetwork> kaiten_parse_wifi_scan(const nlohmann::json& result);
+
+// Error code of a JSON-RPC response, 0 when it carries a result.
+int         kaiten_response_error_code(const nlohmann::json& response);
+std::string kaiten_response_error_message(const nlohmann::json& response);
+
+// Plausibility of a WPA passphrase: 8..63 printable ASCII or 64 hex digits.
+// Other characters are allowed by Wi-Fi but rare; the caller only warns.
+bool kaiten_wifi_password_plausible(const std::string& password);
+
+// Overwrites the characters of a string before it is released.
+void kaiten_wipe(std::string& s);
+
+// -- Session --------------------------------------------------------------------
+class KaitenUsbSession
+{
+public:
+    using NotificationFn = std::function<void(const std::string& method, const nlohmann::json& params)>;
+    using LogFn          = std::function<void(const std::string& line)>;
+
+    explicit KaitenUsbSession(std::unique_ptr<KaitenUsbTransport> transport);
+    ~KaitenUsbSession();
+
+    KaitenUsbSession(const KaitenUsbSession&)            = delete;
+    KaitenUsbSession& operator=(const KaitenUsbSession&) = delete;
+
+    // Opens the transport and starts the reader thread.
+    bool start(std::string& error, KaitenUsbTransport::OpenError& kind);
+    void stop();
+    bool alive() const { return m_alive; }
+
+    // Sends one allowed request and waits for the response with its id.
+    // true: a response arrived (it may carry "error"); false: refused,
+    // timeout or broken channel (`error` says which).
+    bool call(const std::string& method, const nlohmann::json& params,
+              nlohmann::json& response, std::string& error, int timeout_ms);
+
+    // Notifications (system_notification, network_state_change, ...) are
+    // delivered on the reader thread.
+    void set_notification_callback(NotificationFn fn);
+    // Extra sink for the session's log lines (tests). Lines never carry
+    // request parameters.
+    void set_log_sink(LogFn fn);
+
+    // Time of the last complete message from the printer (any kind).
+    std::chrono::steady_clock::time_point last_message() const;
+    size_t messages_received() const { return m_messages; }
+
+private:
+    void reader_loop();
+    void dispatch(const std::string& text);
+    void log(const std::string& line);
+    void fail_all(const std::string& why);
+
+    struct Pending
+    {
+        bool           done { false };
+        nlohmann::json response;
+    };
+
+    std::unique_ptr<KaitenUsbTransport> m_transport;
+    std::thread                         m_reader;
+    std::atomic<bool>                   m_stop { false };
+    std::atomic<bool>                   m_alive { false };
+    std::atomic<size_t>                 m_messages { 0 };
+    std::string                         m_broken_reason;
+
+    mutable std::mutex                  m_mutex;      // guards m_pending, callbacks, time
+    std::condition_variable             m_cv;
+    std::map<long long, Pending>        m_pending;
+    long long                           m_next_id;
+    std::chrono::steady_clock::time_point m_last_message;
+    NotificationFn                      m_notify;
+    LogFn                               m_log_sink;
+
+    std::mutex                          m_write_mutex;
+    KaitenJsonFramer                    m_framer;
+};
+
+// -- Network check ----------------------------------------------------------------
+// Connects to host:9999 and asks for kaiten's handshake, which needs no
+// login. Used to check that the printer answers at its new Wi-Fi address.
+bool kaiten_tcp_handshake(const std::string& host, int timeout_ms,
+                          nlohmann::json& result, std::string& error, int port = 9999);
+
+} // namespace Slic3r
+
+#endif // slic3r_KaitenUsb_hpp_

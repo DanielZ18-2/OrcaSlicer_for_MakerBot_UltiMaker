@@ -61,6 +61,7 @@
 #include "CrealityDiscoveryDialog.hpp"
 #include "MakerbotDiscoveryDialog.hpp"   // MakerBot / UltiMaker Fork
 #include "BirdwingHandshakeDialog.hpp"   // MakerBot / UltiMaker Fork
+#include "MakerbotUsbWifiDialog.hpp"     // MakerBot / UltiMaker Fork
 #include "slic3r/Utils/MakerbotLink.hpp" // MakerBot / UltiMaker Fork
 #include "MsgDialog.hpp"
 #include "OAuthDialog.hpp"
@@ -366,6 +367,19 @@ void PhysicalPrinterDialog::build_printhost_settings(ConfigOptionsGroup* m_optgr
         return sizer;
     };
 
+    // MakerBot / UltiMaker Fork: put a Birdwing printer on Wi-Fi over its USB cable
+    auto print_host_usbwifi = [=](wxWindow* parent) {
+        auto sizer = create_sizer_with_btn(parent, &m_printhost_usbwifi_btn, "", _L("Wi-Fi via USB") + " " + dots);
+        m_printhost_usbwifi_btn->SetToolTip(_L("Set up Wi-Fi on a MakerBot Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) over its USB cable"));
+        m_printhost_usbwifi_btn->Bind(wxEVT_BUTTON, [this, m_optgroup](wxCommandEvent&) {
+            MakerbotUsbWifiDialog dialog(this);
+            if (dialog.ShowModal() == wxID_OK && !dialog.selected_ip().empty()) {
+                m_optgroup->set_value("print_host", wxString::FromUTF8(dialog.selected_ip()), true);
+                m_optgroup->get_field("print_host")->field_changed();
+            }
+        });
+        return sizer;
+    };
 
     auto ultimaker_generate_creds = [=](wxWindow* parent) {
         auto sizer = create_sizer_with_btn(parent, &m_printhost_generate_creds_btn, "ultimaker_generate_creds", _L("Generate API Key"));
@@ -441,6 +455,7 @@ void PhysicalPrinterDialog::build_printhost_settings(ConfigOptionsGroup* m_optgr
     Line host_line = m_optgroup->create_single_option_line(option);
     host_line.append_widget(printhost_browse);
     host_line.append_widget(print_host_test);
+    host_line.append_widget(print_host_usbwifi);
     host_line.append_widget(ultimaker_generate_creds);
     host_line.append_widget(print_host_logout);
     m_optgroup->append_line(host_line);
@@ -821,6 +836,9 @@ void PhysicalPrinterDialog::update(bool printer_change)
     // The "Generate API Key" button is only meaningful for UltiMaker printers.
     if (m_printhost_generate_creds_btn)
         m_printhost_generate_creds_btn->Show(tech == ptFFF && m_config->opt_enum<PrintHostType>("host_type") == htUltiMaker);
+    // MakerBot / UltiMaker Fork: Wi-Fi over USB only for the MakerBot host
+    if (m_printhost_usbwifi_btn)
+        m_printhost_usbwifi_btn->Show(tech == ptFFF && m_config->opt_enum<PrintHostType>("host_type") == htMakerbotLink);
 
     m_optgroup->show_field("printhost_port", supports_multiple_printers);
     m_printhost_port_browse_btn->Show(supports_multiple_printers);

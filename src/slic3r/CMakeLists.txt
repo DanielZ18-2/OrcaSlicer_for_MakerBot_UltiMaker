@@ -71,6 +71,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/MakerbotDiscoveryDialog.hpp
     GUI/BirdwingHandshakeDialog.cpp   # MakerBot / UltiMaker Fork
     GUI/BirdwingHandshakeDialog.hpp
+    GUI/MakerbotUsbWifiDialog.cpp     # MakerBot / UltiMaker Fork
+    GUI/MakerbotUsbWifiDialog.hpp
     GUI/calib_dlg.cpp
     GUI/calib_dlg.hpp
     GUI/Calibration.cpp
@@ -817,6 +819,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/Moonraker.hpp
     Utils/MakerbotLink.cpp   # MakerBot / UltiMaker Fork
     Utils/MakerbotLink.hpp
+    Utils/KaitenUsb.cpp      # MakerBot / UltiMaker Fork
+    Utils/KaitenUsb.hpp
     Utils/BBLCloudServiceAgent.cpp
     Utils/BBLCloudServiceAgent.hpp
     Utils/BBLPrinterAgent.cpp
