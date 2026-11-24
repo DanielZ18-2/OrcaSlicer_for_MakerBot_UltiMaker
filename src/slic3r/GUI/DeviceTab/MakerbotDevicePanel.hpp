@@ -8,6 +8,7 @@
 #include <wx/slider.h>
 #include <wx/textctrl.h>
 #include <wx/button.h>
+#include <wx/checkbox.h>
 #include <wx/timer.h>
 #include <wx/image.h>
 #include <memory>
@@ -17,7 +18,7 @@ namespace Slic3r {
 
 class DynamicPrintConfig;
 class KaitenSession;
-namespace kaiten { struct ProcessState; }
+namespace kaiten { struct ProcessState; struct Settings; struct Request; }
 
 namespace GUI {
 
@@ -78,6 +79,11 @@ private:
     wxStaticText* m_lbl_process_error = nullptr;
     // The last current_process from telemetry: what "OK" and "Print Again" send.
     std::unique_ptr<kaiten::ProcessState> m_process;
+    // Printer settings: each box shows what the printer reports and sends a change at once.
+    wxCheckBox* m_chk_sound     = nullptr;
+    wxCheckBox* m_chk_slip      = nullptr;
+    wxCheckBox* m_chk_analytics = nullptr;
+    wxCheckBox* m_chk_reflector = nullptr;
 
     // --- Background Tasks & State ---
     // P5c: explicit timer IDs so the wxEVT_TIMER bind routes both timers
@@ -150,6 +156,8 @@ private:
     void set_extruder_info(const wxString& type_text, const wxString& status_text);
     void set_z_offset_controls_enabled(bool enabled);
     void apply_process_state(const kaiten::ProcessState& state); // buttons, error line
+    void apply_settings(const kaiten::Settings& settings);
+    void send_setting(const kaiten::Request& request);
     void apply_camera_frame(const wxImage& img); // for KaitenCameraJob::finalize()
 
     // UI builder methods - one per section, each called only when the

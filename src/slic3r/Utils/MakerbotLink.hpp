@@ -79,6 +79,26 @@ std::vector<Request> acknowledge_requests(const ProcessState& state);
 // first, as MakerBot Print does, then print_again.
 std::vector<Request> print_again_requests(const ProcessState& state);
 
+// Printer settings as MakerBot Print shows them (MB-support-plugin
+// utilities/notifications.js) and the cloud relay MakerBot Desktop sets
+// (conveyor machine/birdwing.py). has_* says whether the printer reported
+// the value at all.
+struct Settings
+{
+    bool has_sound     = false, sound          = false;
+    bool has_slip      = false, slip_detection = false; // filament_slip not in disabled_errors
+    bool has_analytics = false, analytics      = false;
+    bool has_reflector = false, reflector      = false;
+};
+// From get_system_information: sound, disabled_errors.
+void read_settings(const nlohmann::json& info, Settings& settings);
+// From get_cloud_services_info: analytics_enabled, reflector_enabled.
+void read_cloud_settings(const nlohmann::json& cloud, Settings& settings);
+Request sound_request(bool on);
+Request filament_slip_request(bool detect);
+Request analytics_request(bool on);
+Request reflector_request(bool on);
+
 } // namespace kaiten
 
 // Persistent plaintext kaiten session on port 9999. Opened once (e.g. when

@@ -155,6 +155,48 @@ std::vector<Request> print_again_requests(const ProcessState& s)
     return out;
 }
 
+static bool read_bool(const nlohmann::json& v, bool& out)
+{
+    if (v.is_boolean()) { out = v.get<bool>(); return true; }
+    if (v.is_number())  { out = v.get<double>() != 0.0; return true; }
+    return false;
+}
+
+void read_settings(const nlohmann::json& info, Settings& s)
+{
+    if (!info.is_object())
+        return;
+    if (info.contains("sound"))
+        s.has_sound = read_bool(info["sound"], s.sound);
+    if (info.contains("disabled_errors") && info["disabled_errors"].is_array()) {
+        s.has_slip       = true;
+        s.slip_detection = true;
+        for (const nlohmann::json& e : info["disabled_errors"])
+            if (e.is_string() && e.get<std::string>() == "filament_slip")
+                s.slip_detection = false;
+    }
+}
+
+void read_cloud_settings(const nlohmann::json& cloud, Settings& s)
+{
+    if (!cloud.is_object())
+        return;
+    if (cloud.contains("analytics_enabled"))
+        s.has_analytics = read_bool(cloud["analytics_enabled"], s.analytics);
+    if (cloud.contains("reflector_enabled"))
+        s.has_reflector = read_bool(cloud["reflector_enabled"], s.reflector);
+}
+
+Request sound_request(bool on) { return {"toggle_sound", {{"state", on}}}; }
+
+Request filament_slip_request(bool detect)
+{
+    return {"set_toolhead_error_visibility", {{"error", "filament_slip"}, {"ignored", !detect}}};
+}
+
+Request analytics_request(bool on) { return {"set_analytics_enabled", {{"enabled", on}}}; }
+Request reflector_request(bool on) { return {"set_reflector_enabled", {{"enabled", on}}}; }
+
 } // namespace kaiten
 
 // -- Birdwing Raw SSL RPC Client -----------------------------------------------

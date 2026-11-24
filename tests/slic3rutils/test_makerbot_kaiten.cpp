@@ -123,3 +123,31 @@ TEST_CASE("Print again acknowledges the finished job first", "[MakerbotLink]")
         CHECK(r[0].method == "print_again");
     }
 }
+
+TEST_CASE("The printer settings are read and sent as MakerBot Print does", "[MakerbotLink]")
+{
+    kaiten::Settings s;
+    kaiten::read_settings({{"sound", true}, {"disabled_errors", {"filament_slip"}}}, s);
+    kaiten::read_cloud_settings({{"num_authorized", 1}, {"analytics_enabled", false}, {"reflector_enabled", 1}}, s);
+    CHECK(s.has_sound);
+    CHECK(s.sound);
+    CHECK(s.has_slip);
+    CHECK_FALSE(s.slip_detection);
+    CHECK(s.has_analytics);
+    CHECK_FALSE(s.analytics);
+    CHECK(s.has_reflector);
+    CHECK(s.reflector);
+
+    kaiten::Settings none;
+    kaiten::read_settings({{"machine_name", "Z18"}}, none);
+    CHECK_FALSE(none.has_sound);
+    CHECK_FALSE(none.has_slip);
+
+    CHECK(kaiten::sound_request(false).method == "toggle_sound");
+    CHECK(kaiten::sound_request(false).params == nlohmann::json({{"state", false}}));
+    const kaiten::Request slip = kaiten::filament_slip_request(true);
+    CHECK(slip.method == "set_toolhead_error_visibility");
+    CHECK(slip.params == nlohmann::json({{"error", "filament_slip"}, {"ignored", false}}));
+    CHECK(kaiten::analytics_request(true).params == nlohmann::json({{"enabled", true}}));
+    CHECK(kaiten::reflector_request(false).method == "set_reflector_enabled");
+}

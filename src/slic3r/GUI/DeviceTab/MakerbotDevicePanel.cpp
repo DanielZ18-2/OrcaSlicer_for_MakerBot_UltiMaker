@@ -261,6 +261,10 @@ public:
             else
                 BOOST_LOG_TRIVIAL(warning) << "KaitenTelemetryJob: reading the Z offset failed ("
                                            << zc_err << "), the panel shows 0.00 mm instead";
+            // The cloud settings change only from a client: read once per session.
+            nlohmann::json cs_resp; std::string cs_err;
+            if (m_session->call("get_cloud_services_info", nlohmann::json::object(), cs_resp, cs_err))
+                kaiten::read_cloud_settings(cs_resp.contains("result") ? cs_resp["result"] : cs_resp, m_settings);
             m_capability_checked_in = true;  // fix: capability only once per session
             m_capability_checked_out = true;
         }
@@ -281,6 +285,7 @@ public:
                 throw std::runtime_error("no params.info or result in response");
             const auto& result = *infop;
             m_process = kaiten::parse_process(result);
+            kaiten::read_settings(result, m_settings);
 
             // Firmware version: kaiten returns an OBJECT {major,minor,bugfix,build}
             // (server.py::get_server_info). The string "2.6.3.736" exists only in the
@@ -408,6 +413,7 @@ public:
         }
         m_panel->set_z_offset_controls_enabled(m_status == "Idle");
         m_panel->apply_process_state(m_process);
+        m_panel->apply_settings(m_settings);
         m_panel->update_telemetry_ui(m_status, m_temp_ext, m_temp_chamber, m_progress, m_elapsed_s, m_remaining_s);
     }
 
@@ -425,6 +431,7 @@ private:
     std::string m_firmware_version;
     std::string m_status            = "Connected";
     kaiten::ProcessState m_process;
+    kaiten::Settings     m_settings;
     int  m_temp_ext                 = -1;
     int  m_temp_chamber             = -1;
     int  m_progress                 = -1;
@@ -1035,6 +1042,26 @@ void MakerbotDevicePanel::build_hardware_controls_section() {
     device_sizer->Add(m_btn_rename, 1, wxRIGHT, FromDIP(5));
     control_box->Add(device_sizer, 0, wxEXPAND | wxALL, FromDIP(5));
 
+    // Printer settings as MakerBot Print shows them (utilities/
+    // notifications.js), plus the cloud relay of MakerBot Desktop. A box is
+    // enabled once the printer reported its value.
+    m_chk_sound     = new wxCheckBox(this, wxID_ANY, _L("Sound"));
+    m_chk_slip      = new wxCheckBox(this, wxID_ANY, _L("Filament slip detection"));
+    m_chk_analytics = new wxCheckBox(this, wxID_ANY, _L("Send usage data to MakerBot"));
+    m_chk_reflector = new wxCheckBox(this, wxID_ANY, _L("Remote access through the MakerBot cloud"));
+    m_chk_slip->SetToolTip(_L("The printer pauses when the filament stops moving. "
+        "Turn it off only for a material that triggers it by mistake."));
+    m_chk_reflector->SetToolTip(_L("Lets MakerBot's servers relay connections to this "
+        "printer from outside your network."));
+    for (wxCheckBox* box : {m_chk_sound, m_chk_slip, m_chk_analytics, m_chk_reflector}) {
+        box->Enable(false);
+        control_box->Add(box, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(5));
+    }
+    m_chk_sound->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::sound_request(e.IsChecked())); });
+    m_chk_slip->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::filament_slip_request(e.IsChecked())); });
+    m_chk_analytics->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::analytics_request(e.IsChecked())); });
+    m_chk_reflector->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::reflector_request(e.IsChecked())); });
+
     (m_col_right ? m_col_right : m_main_sizer)->Add(control_box, 0, wxEXPAND | wxALL, FromDIP(5));
 
     // "Start print" deliberately stays outside the control card -
@@ -1619,6 +1646,33 @@ void MakerbotDevicePanel::apply_process_state(const kaiten::ProcessState& state)
             Layout();
         }
     }
+}
+
+void MakerbotDevicePanel::apply_settings(const kaiten::Settings& s) {
+    auto show = [](wxCheckBox* box, bool has, bool value) {
+        if (!box || !has)
+            return;
+        box->Enable(true);
+        if (box->GetValue() != value)
+            box->SetValue(value);
+    };
+    show(m_chk_sound, s.has_sound, s.sound);
+    show(m_chk_slip, s.has_slip, s.slip_detection);
+    show(m_chk_analytics, s.has_analytics, s.analytics);
+    show(m_chk_reflector, s.has_reflector, s.reflector);
+}
+
+void MakerbotDevicePanel::send_setting(const kaiten::Request& request) {
+    if (!m_active_config || m_category != MBDeviceCategory::Birdwing)
+        return;
+    if (!m_kaiten_worker)
+        m_kaiten_worker = std::make_unique<BoostThreadWorker>(nullptr, "kaiten_telemetry_worker");
+    std::unique_ptr<PrintHost> host(PrintHost::get_print_host(const_cast<DynamicPrintConfig*>(m_active_config)));
+    if (!dynamic_cast<MakerbotLink*>(host.get()))
+        return;
+    // No message on success: the next telemetry shows the new state.
+    m_kaiten_worker->push(std::make_shared<KaitenActionJob>(this, std::move(host), m_kaiten_session,
+        std::vector<kaiten::Request>(1, request), 5, wxString()));
 }
 
 void MakerbotDevicePanel::set_z_offset_controls_enabled(bool enabled) {
