@@ -137,10 +137,19 @@ bool UltiMaker::test(wxString &msg) const
         .perform_sync();
 
 
-    BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Testing auth.") % name;
-	std::string auth_result = test_auth();
-	if ( !boost::starts_with(auth_result,"OK") ) { msg = GUI::from_u8(auth_result); res = false; };
-    BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Auth test result: %2%") % name % auth_result;
+	// MakerBot / UltiMaker Fork: without stored credentials the jobs go to the
+	// print queue (upload_to_print_queue), which needs none; the test then
+	// asks for that queue instead of checking credentials.
+	m_print_queue = false;
+	if (!has_auth_creds()) {
+		if (res)
+			res = m_print_queue = test_print_queue(msg);
+	} else {
+		BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Testing auth.") % name;
+		std::string auth_result = test_auth();
+		if ( !boost::starts_with(auth_result,"OK") ) { msg = GUI::from_u8(auth_result); res = false; };
+		BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Auth test result: %2%") % name % auth_result;
+	}
 
 	// MakerBot / UltiMaker Fork: newer firmware is reported with the test,
 	// as Cura's FirmwareUpdateChecker reports it. The printer names the
@@ -163,10 +172,37 @@ bool UltiMaker::test(wxString &msg) const
 
 wxString UltiMaker::get_test_ok_msg () const
 {
-	// MakerBot / UltiMaker Fork: with the firmware note of the last test().
+	// MakerBot / UltiMaker Fork: with what the last test() found out.
+	wxString text = _L("Connection to UltiMaker works correctly.");
+	if (m_print_queue)
+		text += "\n\n" + _L("Jobs go to the print queue of the printer.");
 	if (!m_firmware_note.empty())
-		return _L("Connection to UltiMaker works correctly.") + "\n\n" + GUI::from_u8(m_firmware_note);
-	return _L("Connection to UltiMaker works correctly.");
+		text += "\n\n" + GUI::from_u8(m_firmware_note);
+	return text;
+}
+
+// MakerBot / UltiMaker Fork: the print queue answers GET
+// /cluster-api/v1/printers with the list of its printers, as Cura's
+// ClusterApiClient.getPrinters reads it, without credentials.
+bool UltiMaker::test_print_queue(wxString &msg) const
+{
+	// TRN "Generate API Key" is the button of the physical printer dialog.
+	const wxString no_queue = _L("The printer offers no print queue (cluster API). Use \"Generate API Key\" to send jobs to it over the network.");
+	bool res = false;
+	Http::get(get_host_url() + "/cluster-api/v1/printers")
+		.on_complete([&](std::string body, unsigned) {
+			boost::algorithm::trim(body);
+			res = !body.empty() && body.front() == '[';
+			if (!res)
+				msg = no_queue;
+		})
+		.on_error([&](std::string body, std::string error, unsigned status) {
+			BOOST_LOG_TRIVIAL(error) << boost::format("UltiMaker: print queue not reached: %1%, HTTP %2%, body: `%3%`") % error % status % body;
+			msg = status == 404 ? no_queue : format_error(body, error, status);
+		})
+		.perform_sync();
+	BOOST_LOG_TRIVIAL(info) << "UltiMaker: print queue " << (res ? "found" : "not found");
+	return res;
 }
 
 wxString UltiMaker::get_test_failed_msg (wxString &msg) const
@@ -535,7 +571,12 @@ bool UltiMaker::upload(PrintHostUpload upload_data, ProgressFn prorgess_fn, Erro
 		BOOST_LOG_TRIVIAL(warning) << "UltiMaker: [upload] Griffin compatibility FAILED.";
 		return false;
 	}
-	
+
+	// MakerBot / UltiMaker Fork: without digest credentials the job goes to
+	// the print queue of the printer, the way Cura sends it.
+	if (!has_auth_creds())
+		return upload_to_print_queue(upload_data, prorgess_fn, error_fn);
+
 	wxString connect_msg;
 	auto connectionType = connect(connect_msg);
 	if (connectionType == ConnectionType::error) {
@@ -592,6 +633,42 @@ bool UltiMaker::upload(PrintHostUpload upload_data, ProgressFn prorgess_fn, Erro
 
 	disconnect(connectionType);
 
+	return res;
+}
+
+// MakerBot / UltiMaker Fork: Cura's LAN path. Cura's UM3NetworkPrinting
+// plugin (LocalClusterOutputDevice._startPrintJobUpload) posts the package to
+// /cluster-api/v1/print_jobs/ as a form with the parts "owner" and "file" and
+// without digest credentials; the printer puts the job in its print queue.
+// Cura sends "user@<computer name>" as owner; a fixed name keeps the computer
+// name off the printer. There is no "upload only" on this path, every job is
+// printed.
+bool UltiMaker::upload_to_print_queue(const PrintHostUpload &upload_data, ProgressFn progress_fn, ErrorFn error_fn) const
+{
+	const std::string base = get_host_url();
+	const std::string filename = upload_data.upload_path.filename().string();
+	BOOST_LOG_TRIVIAL(info) << "UltiMaker: [upload] to the print queue of the printer: " << filename;
+
+	bool res = true;
+	auto http = Http::post(base + "/cluster-api/v1/print_jobs/");
+	http.form_add("owner", "OrcaSlicer")
+		.form_add_file("file", upload_data.source_path, filename)
+		.on_complete([&](std::string body, unsigned status) {
+			BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: print queue took the job: HTTP %1%: %2%") % status % body;
+		})
+		.on_error([&](std::string body, std::string error, unsigned status) {
+			BOOST_LOG_TRIVIAL(error) << boost::format("UltiMaker: print queue refused the job: %1%, HTTP %2%, body: `%3%`") % error % status % body;
+			error_fn(format_error(body, error, status));
+			res = false;
+		})
+		.on_progress([&](Http::Progress progress, bool &cancel) {
+			progress_fn(std::move(progress), cancel);
+			if (cancel) {
+				BOOST_LOG_TRIVIAL(info) << "UltiMaker: Upload canceled";
+				res = false;
+			}
+		})
+		.perform_sync();
 	return res;
 }
 
@@ -679,12 +756,19 @@ std::string UltiMaker::get_connect_url() const
 // given with "http://".
 std::string UltiMaker::get_base_url() const
 {
+	return get_host_url() + "/api/v1";
+}
+
+// MakerBot / UltiMaker Fork: "http://<host>" without "/" at the end, the
+// root of the UltiMaker API and of the print queue (cluster API) alike.
+std::string UltiMaker::get_host_url() const
+{
 	std::string base = host;
 	while (!base.empty() && base.back() == '/')
 		base.pop_back();
 	if (base.find("http://") != 0 && base.find("https://") != 0)
 		base = "http://" + base;
-	return base + "/api/v1";
+	return base;
 }
 
 std::string UltiMaker::timestamp_str() const

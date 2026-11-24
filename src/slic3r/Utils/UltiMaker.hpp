@@ -53,6 +53,9 @@ protected:
 	// MakerBot / UltiMaker Fork: what test() found out about newer firmware,
 	// shown with the success message; empty when there is none.
 	mutable std::string m_firmware_note;
+	// MakerBot / UltiMaker Fork: test() found the print queue (cluster API),
+	// which takes the jobs when no credentials are stored.
+	mutable bool        m_print_queue = false;
 
 	bool makeGriffinCompatible(std::string filepath) const;
    
@@ -63,12 +66,15 @@ private:
 	std::string get_upload_url(const std::string &filename, ConnectionType connectionType) const;
 	std::string get_status_url() const;
 	std::string get_connect_url() const;
+	std::string get_host_url() const;
 	std::string get_base_url() const;
 	std::string timestamp_str() const;
 	ConnectionType connect(wxString &msg) const;
 	void set_auth(Http& http) const;
 	void disconnect(ConnectionType connectionType) const;
 	bool start_print(wxString &msg, const std::string &filename, ConnectionType connectionType) const;
+	bool upload_to_print_queue(const PrintHostUpload &upload_data, ProgressFn progress_fn, ErrorFn error_fn) const;
+	bool test_print_queue(wxString &msg) const;
 };
 
 }
