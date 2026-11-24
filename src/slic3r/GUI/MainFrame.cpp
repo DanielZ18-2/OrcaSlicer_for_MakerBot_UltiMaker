@@ -182,6 +182,25 @@ static bool printer_flavor_has_pressure_advance()
     return opt == nullptr || flavor_has_pressure_advance(opt->value);
 }
 
+// MakerBot / UltiMaker Fork: is the printer selected right now one of the
+// MakerBot dialects? Their writers drop M593 (input shaping) and M204/M205
+// (cornering): GPX knows neither command, the Birdwing and Method toolpath
+// knows a fixed command list without them. A test print would come out, but
+// the value it finds could never reach the printer.
+// doc/Calibration_MakerBot_UltiMaker.md, sections 1 and 4.
+static bool printer_flavor_is_makerbot()
+{
+    PresetBundle* bundle = wxGetApp().preset_bundle;
+    if (bundle == nullptr)
+        return false;
+    // option() + getInt() reads both enum kinds a profile can hold.
+    const ConfigOption* opt = bundle->printers.get_edited_preset().config.option("gcode_flavor");
+    if (opt == nullptr)
+        return false;
+    const auto flavor = static_cast<GCodeFlavor>(opt->getInt());
+    return flavor == gcfMakerBotLegacy || flavor == gcfMakerBotBirdwing || flavor == gcfMakerBotLava;
+}
+
 wxDEFINE_EVENT(EVT_SELECT_TAB, wxCommandEvent);
 wxDEFINE_EVENT(EVT_HTTP_ERROR, wxCommandEvent);
 wxDEFINE_EVENT(EVT_USER_LOGIN, wxCommandEvent);
@@ -3791,7 +3810,7 @@ void MainFrame::init_menubar_as_editor()
     // Cornering
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Cornering"), _L("Cornering calibration"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::Cornering); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && !printer_flavor_is_makerbot(); }, this);
 
     // Input Shaping (with submenu)
     auto input_shaping_menu = new wxMenu();
@@ -3799,12 +3818,12 @@ void MainFrame::init_menubar_as_editor()
         input_shaping_menu, wxID_ANY, _L("Input Shaping Frequency"), _L("Input Shaping Frequency"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingFreq); },
         "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && !printer_flavor_is_makerbot(); }, this);
     append_menu_item(
         input_shaping_menu, wxID_ANY, _L("Input Shaping Damping/zeta factor"), _L("Input Shaping Damping/zeta factor"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingDamp); },
         "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && !printer_flavor_is_makerbot(); }, this);
     m_topbar->GetCalibMenu()->AppendSubMenu(input_shaping_menu, _L("Input Shaping"));
 
     // VFA
@@ -3898,10 +3917,19 @@ void MainFrame::init_menubar_as_editor()
         [this](wxCommandEvent&) { run_calibration(CalibKind::Retraction); }, "", nullptr,
         [this]() {return m_plater->is_view3D_shown();; }, this);
 
+    // Z offset, as in the title bar menu: the classic menu (macOS) lacked it.
+    append_menu_item(calib_menu, wxID_ANY, _L("Z offset"), _L("Z offset / first layer calibration"),
+        [this](wxCommandEvent&) {
+            auto dlg = new Z_Offset_Test_Dlg((wxWindow*)this, wxID_ANY, m_plater);
+            dlg->ShowModal();
+            dlg->Destroy();
+        }, "", nullptr,
+        [this]() {return m_plater->is_view3D_shown();; }, this);
+
     // Cornering
     append_menu_item(calib_menu, wxID_ANY, _L("Cornering"), _L("Cornering calibration"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::Cornering); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && !printer_flavor_is_makerbot(); }, this);
 
     // Input Shaping (with submenu)
     auto input_shaping_menu = new wxMenu();
@@ -3909,12 +3937,12 @@ void MainFrame::init_menubar_as_editor()
         input_shaping_menu, wxID_ANY, _L("Input Shaping Frequency"), _L("Input Shaping Frequency"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingFreq); },
         "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && !printer_flavor_is_makerbot(); }, this);
     append_menu_item(
         input_shaping_menu, wxID_ANY, _L("Input Shaping Damping/zeta factor"), _L("Input Shaping Damping/zeta factor"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingDamp); },
         "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && !printer_flavor_is_makerbot(); }, this);
     calib_menu->AppendSubMenu(input_shaping_menu, _L("Input Shaping"));
 
     // VFA
