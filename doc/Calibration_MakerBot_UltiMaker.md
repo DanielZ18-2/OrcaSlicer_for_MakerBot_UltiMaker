@@ -1,7 +1,7 @@
 # Filament calibration on MakerBot and UltiMaker printers
 
-For test build [`v2026.9.0-test2`](https://github.com/DanielZ18-2/Orca-UltiMaker/releases/tag/v2026.9.0-test2)
-of this unofficial OrcaSlicer fork. Which printers belong to which class is listed in
+For test 3 (version 2026.12.0, based on OrcaSlicer 2.5.2) of this unofficial OrcaSlicer
+fork. Which printers belong to which class is listed in
 [SUPPORTED_PRINTERS.md](SUPPORTED_PRINTERS.md).
 
 A calibration only works if the command it relies on reaches the printer. On these
@@ -57,9 +57,14 @@ hardware.
 **Legacy fan:** Sailfish has no fan speed control. Any value above zero switches the fan
 fully on.
 
-> **UltiMaker 2, 2+, 2 Go, 2 Extended and 2 Extended+:** this build writes `.ufp` for them,
-> which their firmware cannot read. Calibration on these five machines has to wait for a
-> fix. The 2+ Connect and the 3 / 3 Extended are not affected.
+**UltiMaker 2, 2+, 2 Go, 2 Extended and 2 Extended+ (UltiGCode `.gcode`):** as with Cura, the
+file carries no temperature commands; the printer heats from the material set in its own
+menu. Retraction is the firmware's (`G10` / `G11`), with the length and speed set on the
+printer, and extrusion is written in mm³. So on these five machines OrcaSlicer's
+**temperature tower and retraction test have no effect**: change temperature and retraction
+on the printer (material settings, or *TUNE* while printing) between prints. Flow rate and
+max volumetric speed work as everywhere else. The 2+ Connect and the 3 / 3 Extended get
+`.ufp` and are not affected.
 
 ---
 
@@ -86,11 +91,14 @@ series; the heated build chamber does the job. A cooling calibration is pointles
 ⁴ Substitute through `JKN_ADVANCE_K` in the EEPROM, see section 1.
 ⁵ The Sketch series has not been printed on with this build; "yes" means the commands
 these calibrations need are written, not that the result was checked.
-⁶ Except the UltiMaker 2, 2+, 2 Go, 2 Extended and 2 Extended+, see section 2.
+⁶ On the UltiMaker 2, 2+, 2 Go, 2 Extended and 2 Extended+ temperature and retraction are
+set on the printer, not by these calibrations; see section 2.
 
 **The most important point of this table:** the five calibrations in bold work on
 **every** class. They only change geometry, the extrusion amounts computed while
-slicing, or the nozzle temperature, and all of these reach every class.
+slicing, or the nozzle temperature, and all of these reach every class. The one
+exception is the UltiMaker 2 family, where temperature and retraction come from the
+printer (footnote ⁶).
 
 ---
 
@@ -107,7 +115,7 @@ The order matters. Each step assumes the ones above it are done.
 | **5** | **Retraction** | Only meaningful once temperature and flow are set; both change stringing. |
 | **6** | **Max volumetric speed** | Limits speed. Needs the final temperature. |
 | 7 | Cooling and overhangs | Material-dependent, see section 6. |
-| 8 | Tolerance test | Final check, no setting of its own. |
+| 8 | Tolerance test | Final check, no setting of its own. OrcaSlicer 2.5 has no tolerance test in the Calibration menu; print a test object of your choice. |
 
 **One change per print.** If you change temperature and flow together and the print gets
 better, you do not know which of the two it was.
@@ -118,15 +126,27 @@ better, you do not know which of the two it was.
 
 ### Step 1 — First layer and Z offset
 
-Not an OrcaSlicer calibration but machine work: through the printer menu on Birdwing and
-Method, through the EEPROM value or the Z endstop screw on the legacy line, through the
-printer's own levelling procedure on UltiMaker machines.
+**Menu:** Calibration → Z offset.
+
+The test prints first-layer patches at different commanded heights (by default 0.08 to
+0.32 mm in steps of 0.04 mm), each with a printed flag that shows its height. Pick the
+patch with the cleanest first layer and change the printer's Z offset as the dialog says:
+by the patch height minus the first layer height of your process profile.
+
+**Where the offset is set:**
+
+- **Birdwing:** in the Device tab, *Global Z-Offset Calibration*, or in the printer's menu.
+  The tab states the sign next to the field. A value that is too large brings the nozzle
+  too close and can damage the build plate or the nozzle; change it in small steps.
+- **Method series:** in the printer's menu.
+- **Legacy line:** through the EEPROM value or the Z endstop screw.
+- **UltiMaker:** through the printer's own levelling procedure.
 
 **Goal:** a first layer whose lines touch without material squeezing out at the sides.
 
 ### Step 2 — Nozzle temperature
 
-**Menu:** Calibration → Temperature tower.
+**Menu:** Calibration → Temperature.
 
 OrcaSlicer writes the temperature change at each band. On Birdwing and Method it becomes
 a temperature command in the toolpath; this was measured in sliced files.
@@ -145,7 +165,7 @@ attempts or the towers are not comparable.
 
 ### Steps 3 and 4 — Flow rate
 
-**Menu:** Calibration → Flow rate → Pass 1, then Pass 2.
+**Menu:** Calibration → Flow ratio, first *Pass 1 (Coarse)*, then *Pass 2 (Fine)*.
 
 This is purely slicer-side: OrcaSlicer slices the same geometry several times with a
 different `filament_flow_ratio`. No special command is written, which is why it works on
@@ -158,7 +178,8 @@ edges.
 
 **UltiMaker 2, 3 and S series run 2.85 mm filament.** OrcaSlicer's own library filaments
 are all 1.75 mm and remain selectable; on a 2.85 mm machine they extrude about 2.65 times
-the intended volume. Pick one of this fork's 2.85 mm filament profiles before you start.
+the intended volume. Orca warns when a filament in use does not fit the printer's
+diameter; pick one of this fork's 2.85 mm filament profiles before you start.
 
 **Comparing with MakerBot Print:** MakerBot Print calculates material with a filament
 diameter of 1.77 mm, this fork's profiles with 1.75 mm, about 2.3 % in cross-section (this
@@ -168,7 +189,7 @@ differences are expected; take them out before comparing flow values.
 
 ### Step 5 — Retraction
 
-**Menu:** Calibration → Retraction test.
+**Menu:** Calibration → Retraction.
 
 **Result goes into:** retraction is part of the **printer profile** in OrcaSlicer. For a
 value that belongs to a filament, use the overrides in the **filament profile**:
@@ -190,7 +211,7 @@ retractions are not carried out cleanly. Start small and increase in small steps
 
 ### Step 6 — Max volumetric speed
 
-**Menu:** Calibration → More → Max volumetric speed.
+**Menu:** Calibration → Max flowrate.
 
 **Result goes into:** `filament_max_volumetric_speed`.
 
@@ -257,4 +278,5 @@ firmware acts on them has not been checked on hardware for these models. Before 
 on pressure advance or cornering there, search the generated file for `M900`, `M214`,
 `M204`, `M205` or `M215` and watch the printer.
 
-Only the Replicator Z18 and the Replicator 2X have been printed on with this build.
+Only the Replicator Z18 and the Replicator 2X have been printed on during the test builds.
+No UltiMaker printer, no Method and no Sketch was available.
