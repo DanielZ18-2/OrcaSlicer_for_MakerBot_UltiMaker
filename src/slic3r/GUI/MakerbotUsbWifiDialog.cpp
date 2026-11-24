@@ -329,6 +329,9 @@ void MakerbotUsbWifiDialog::on_open_failed(KaitenUsbTransport::OpenError kind, c
                                        "driver was installed for the printer, for example with Zadig, remove it in "
                                        "the Device Manager so that Windows can load WinUSB."),
                                     from_u8(error)), true);
+#elif defined(__APPLE__)
+        set_status(wxString::Format(_L("macOS does not allow access to the printer over USB (%s)."), from_u8(error)),
+                   true);
 #else
         set_status(_L("The printer was found, but this user may not access it. Run these commands once in a "
                       "terminal (your password is needed), then unplug and reconnect the USB cable and click "

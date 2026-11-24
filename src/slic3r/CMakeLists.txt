@@ -823,6 +823,7 @@ set(SLIC3R_GUI_SOURCES
     Utils/KaitenUsb.hpp
     Utils/KaitenUsbPlatform.hpp
     Utils/KaitenUsbWin.cpp
+    Utils/KaitenUsbMac.cpp
     Utils/BBLCloudServiceAgent.cpp
     Utils/BBLCloudServiceAgent.hpp
     Utils/BBLPrinterAgent.cpp

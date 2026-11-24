@@ -163,7 +163,7 @@ bool kaiten_usb_is_untested_pid(uint16_t pid)
 
 bool kaiten_usb_platform_supported()
 {
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
     return true;
 #else
     return false;
@@ -363,7 +363,7 @@ std::vector<KaitenUsbDeviceInfo> kaiten_usb_enumerate(const std::string& sysfs_r
     }
     std::sort(result.begin(), result.end(),
               [](const KaitenUsbDeviceInfo& a, const KaitenUsbDeviceInfo& b) { return a.locator < b.locator; });
-#elif defined(_WIN32)
+#elif defined(_WIN32) || defined(__APPLE__)
     (void) sysfs_root;
     (void) dev_root;
     result = kaiten_usb_native::enumerate();
@@ -632,7 +632,7 @@ std::unique_ptr<KaitenUsbTransport> kaiten_usb_make_transport(const KaitenUsbDev
 {
 #if defined(__linux__)
     return std::make_unique<LinuxUsbfsTransport>(dev);
-#elif defined(_WIN32)
+#elif defined(_WIN32) || defined(__APPLE__)
     return kaiten_usb_native::make_transport(dev);
 #else
     (void) dev;
