@@ -1252,16 +1252,16 @@ bool MakerbotLink::clear_build_plate(KaitenSession& session, int timeout_s) cons
             if (session.call("process_method", bpc, r3, e3, 10)) {
                 cleared = true;
                 BOOST_LOG_TRIVIAL(info) << "MakerbotLink: build_plate_cleared ok"
-                    " -> Druck startet ohne Raddruck";
+                    " -> the print starts without a press on the wheel";
             } else {
                 BOOST_LOG_TRIVIAL(warning) << "MakerbotLink: build_plate_cleared"
-                    " abgelehnt: " << e3
-                    << " (Drucker erwartet evtl. manuelle Bestaetigung am Rad)";
+                    " refused: " << e3
+                    << " (the printer may wait for a confirmation on its wheel)";
             }
         } else {
-            BOOST_LOG_TRIVIAL(warning) << "MakerbotLink: clear_build_plate-Zustand"
-                " nicht erreicht (Timeout) - Drucker erwartet evtl. manuelle"
-                " Bestaetigung am Rad";
+            BOOST_LOG_TRIVIAL(warning) << "MakerbotLink: the clear_build_plate step"
+                " did not come (timeout) - the printer may wait for a"
+                " confirmation on its wheel";
         }
     }
 
