@@ -484,6 +484,24 @@ TEST_CASE("the network check asks kaiten's handshake", "[KaitenUsb]")
     CHECK_FALSE(err.empty());
 }
 
+TEST_CASE("a USB pipe that keeps failing ends the session", "[KaitenUsb]")
+{
+    KaitenReadErrorBudget budget(3);
+    CHECK(budget.note(false));
+    CHECK(budget.note(false));
+    CHECK(budget.note(true)); // a good read starts over
+    CHECK(budget.failures() == 0);
+    CHECK(budget.note(false));
+    CHECK(budget.note(false));
+    CHECK_FALSE(budget.note(false));
+    CHECK(budget.failures() == 3);
+    KaitenReadErrorBudget standard;
+    int resubmitted = 0;
+    while (standard.note(false))
+        ++resubmitted;
+    CHECK(resubmitted == 9); // the Linux transport gives up at the 10th failure in a row
+}
+
 TEST_CASE("model table and udev rule", "[KaitenUsb]")
 {
     CHECK(kaiten_usb_model_name(0x0006) == "MakerBot Replicator Z18");

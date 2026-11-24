@@ -486,7 +486,8 @@ public:
             m_fd = -1;
             return false;
         }
-        m_claimed = true;
+        m_claimed     = true;
+        m_read_errors = KaitenReadErrorBudget();
         if (!driver.empty() && driver != "usbfs")
             m_detached_driver = driver;
         for (Urb& u : m_urbs) {
@@ -566,6 +567,12 @@ public:
                 ::ioctl(m_fd, USBDEVFS_CLEAR_HALT, &ep);
             } else if (done->actual_length > 0) {
                 out.append(reinterpret_cast<const char*>(u->buf.data()), size_t(done->actual_length));
+            }
+            // A pipe that fails every resubmission (-EPROTO, -EILSEQ, ...)
+            // ends the session with this message instead of spinning here.
+            if (!m_read_errors.note(st == 0)) {
+                error = std::string("USB read keeps failing: ") + std::strerror(-st);
+                return false;
             }
             if (!submit(*u, error))
                 return false;
@@ -650,9 +657,10 @@ private:
 
     KaitenUsbDeviceInfo m_dev;
     int                 m_fd { -1 };
-    bool                m_claimed { false };
-    std::string         m_detached_driver;
-    Urb                 m_urbs[2];
+    bool                  m_claimed { false };
+    std::string           m_detached_driver;
+    Urb                   m_urbs[2];
+    KaitenReadErrorBudget m_read_errors;
 };
 
 } // namespace

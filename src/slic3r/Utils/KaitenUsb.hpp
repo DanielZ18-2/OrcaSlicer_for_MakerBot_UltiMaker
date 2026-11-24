@@ -156,6 +156,26 @@ public:
 // platform has none.
 std::unique_ptr<KaitenUsbTransport> kaiten_usb_make_transport(const KaitenUsbDeviceInfo& dev);
 
+// Failed bulk reads in a row (status other than ok or "discarded"): a pipe
+// that fails every resubmission ends the session instead of spinning in
+// the reader. Used by the Linux transport.
+class KaitenReadErrorBudget
+{
+public:
+    explicit KaitenReadErrorBudget(int limit = 10) : m_limit(limit) {}
+    // false once `limit` failures came in a row; a good read starts over.
+    bool note(bool ok)
+    {
+        m_failures = ok ? 0 : m_failures + 1;
+        return m_failures < m_limit;
+    }
+    int failures() const { return m_failures; }
+
+private:
+    int m_limit;
+    int m_failures { 0 };
+};
+
 // -- Requests -------------------------------------------------------------------
 // The only methods Orca sends over USB. Everything else is refused before
 // it reaches the printer. wifi_forget must name a path (without one kaiten
