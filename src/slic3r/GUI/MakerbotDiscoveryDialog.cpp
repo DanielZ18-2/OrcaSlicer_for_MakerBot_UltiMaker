@@ -129,7 +129,9 @@ void MakerbotDiscoveryDialog::start_discovery()
     m_usb_hint->Hide();
     m_status->SetLabel(_L("Scanning network for MakerBot and UltiMaker printers..."));
 
-    m_thread = std::thread([this] {
+    m_alive    = std::make_shared<std::atomic<bool>>(true);
+    auto alive = m_alive;
+    m_thread = std::thread([this, alive] {
         std::vector<DiscoveredPrinter> found;
 
         if (m_filter == 0 || m_filter == 2) {
@@ -142,8 +144,13 @@ void MakerbotDiscoveryDialog::start_discovery()
             discover_mdns_ultimaker(found);
         }
 
-        // Deliver results to UI thread
-        wxTheApp->CallAfter([this, found] {
+        // Deliver results to UI thread - unless the scan was stopped. The
+        // event may still run after the dialog is gone: look at alive first.
+        if (m_stop)
+            return;
+        wxTheApp->CallAfter([this, alive, found] {
+            if (!*alive)
+                return;
             for (const auto& p : found)
                 if (!m_stop) add_result(p);
             const int n = m_list->GetItemCount();
@@ -161,6 +168,8 @@ void MakerbotDiscoveryDialog::start_discovery()
 void MakerbotDiscoveryDialog::stop_discovery()
 {
     m_stop = true;
+    if (m_alive)
+        *m_alive = false;
     if (m_thread.joinable())
         m_thread.join();
 }

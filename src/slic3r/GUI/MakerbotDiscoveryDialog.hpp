@@ -26,6 +26,7 @@
 #include <string>
 #include <vector>
 #include <atomic>
+#include <memory>
 #include <thread>
 
 namespace Slic3r {
@@ -81,6 +82,9 @@ private:
     std::vector<DiscoveredPrinter> m_results;
     std::thread  m_thread;
     std::atomic<bool> m_stop { false };
+    // One per scan: false once the scan is stopped, so a result the thread
+    // queued before never reaches a closed dialog or a newer scan.
+    std::shared_ptr<std::atomic<bool>> m_alive;
 
     std::string m_selected_ip;
     std::string m_selected_model;
