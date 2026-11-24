@@ -17,6 +17,7 @@ namespace Slic3r {
 
 class DynamicPrintConfig;
 class KaitenSession;
+namespace kaiten { struct ProcessState; }
 
 namespace GUI {
 
@@ -72,6 +73,11 @@ private:
     wxButton* m_btn_preheat     = nullptr;
     wxButton* m_btn_unload_fil  = nullptr;
     wxButton* m_btn_start_print = nullptr;
+    wxButton* m_btn_acknowledge = nullptr; // "OK" after an error or the end of a print
+    wxButton* m_btn_print_again = nullptr;
+    wxStaticText* m_lbl_process_error = nullptr;
+    // The last current_process from telemetry: what "OK" and "Print Again" send.
+    std::unique_ptr<kaiten::ProcessState> m_process;
 
     // --- Background Tasks & State ---
     // P5c: explicit timer IDs so the wxEVT_TIMER bind routes both timers
@@ -143,7 +149,7 @@ private:
     void set_telemetry_error(const std::string& error);
     void set_extruder_info(const wxString& type_text, const wxString& status_text);
     void set_z_offset_controls_enabled(bool enabled);
-    void apply_control_button_states(const std::string& status); // A: Step-Gating
+    void apply_process_state(const kaiten::ProcessState& state); // buttons, error line
     void apply_camera_frame(const wxImage& img); // for KaitenCameraJob::finalize()
 
     // UI builder methods - one per section, each called only when the

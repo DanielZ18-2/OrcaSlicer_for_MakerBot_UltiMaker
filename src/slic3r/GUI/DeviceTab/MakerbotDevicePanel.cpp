@@ -280,6 +280,7 @@ public:
             else
                 throw std::runtime_error("no params.info or result in response");
             const auto& result = *infop;
+            m_process = kaiten::parse_process(result);
 
             // Firmware version: kaiten returns an OBJECT {major,minor,bugfix,build}
             // (server.py::get_server_info). The string "2.6.3.736" exists only in the
@@ -406,7 +407,7 @@ public:
             }
         }
         m_panel->set_z_offset_controls_enabled(m_status == "Idle");
-        m_panel->apply_control_button_states(m_status);
+        m_panel->apply_process_state(m_process);
         m_panel->update_telemetry_ui(m_status, m_temp_ext, m_temp_chamber, m_progress, m_elapsed_s, m_remaining_s);
     }
 
@@ -423,6 +424,7 @@ private:
     std::string m_error;
     std::string m_firmware_version;
     std::string m_status            = "Connected";
+    kaiten::ProcessState m_process;
     int  m_temp_ext                 = -1;
     int  m_temp_chamber             = -1;
     int  m_progress                 = -1;
@@ -501,10 +503,26 @@ public:
                      int timeout_s,
                      wxString success_message,
                      std::function<void(const nlohmann::json&)> on_result = nullptr)
+        : KaitenActionJob(panel, std::move(host), std::move(session),
+                          std::vector<kaiten::Request>(1, kaiten::Request{std::move(method), std::move(params)}),
+                          timeout_s, std::move(success_message), std::move(on_result))
+    {}
+
+    // Several calls in order over one session; the first that fails ends
+    // the job. clear_plate_after answers the build plate question of the
+    // print process that follows (print again, confirmed in Orca before).
+    KaitenActionJob(MakerbotDevicePanel* panel,
+                     std::unique_ptr<PrintHost> host,
+                     std::shared_ptr<KaitenSession> session,
+                     std::vector<kaiten::Request> requests,
+                     int timeout_s,
+                     wxString success_message,
+                     std::function<void(const nlohmann::json&)> on_result = nullptr,
+                     bool clear_plate_after = false)
         : m_panel(panel), m_host(std::move(host)), m_session(std::move(session)),
-          m_method(std::move(method)), m_params(std::move(params)),
-          m_timeout_s(timeout_s), m_success_message(std::move(success_message)),
-          m_on_result(std::move(on_result))
+          m_requests(std::move(requests)), m_timeout_s(timeout_s),
+          m_success_message(std::move(success_message)),
+          m_on_result(std::move(on_result)), m_clear_plate_after(clear_plate_after)
     {}
 
     void process(Ctl& /*ctl*/) override {
@@ -517,7 +535,14 @@ public:
             if (!m_session) { m_error = err; return; }
         }
 
-        m_ok = m_session->call(m_method, m_params, m_response, m_error, m_timeout_s);
+        for (const kaiten::Request& request : m_requests) {
+            m_method = request.method;
+            m_ok     = m_session->call(request.method, request.params, m_response, m_error, m_timeout_s);
+            if (!m_ok)
+                return;
+        }
+        if (m_ok && m_clear_plate_after)
+            mb->clear_build_plate(*m_session);
     }
 
     void finalize(bool canceled, std::exception_ptr& eptr) override {
@@ -543,11 +568,12 @@ private:
     MakerbotDevicePanel*           m_panel;
     std::unique_ptr<PrintHost>     m_host;
     std::shared_ptr<KaitenSession> m_session;
-    std::string m_method;
-    nlohmann::json m_params;
+    std::vector<kaiten::Request> m_requests;
+    std::string m_method; // the call that ran last, for the log
     int m_timeout_s;
     wxString m_success_message;
     std::function<void(const nlohmann::json&)> m_on_result;
+    bool m_clear_plate_after = false;
     bool m_ok = false;
     std::string m_error;
     nlohmann::json m_response;
@@ -729,6 +755,7 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
         m_kaiten_session.reset();
     }
     m_capability_checked = false;
+    m_process.reset();
 
     const bool is_networked = (m_category != MBDeviceCategory::Legacy);
 
@@ -962,6 +989,26 @@ void MakerbotDevicePanel::build_hardware_controls_section() {
     primary_sizer->Add(m_btn_cancel, 1, 0);
     control_box->Add(primary_sizer, 0, wxEXPAND | wxALL, FromDIP(5));
 
+    // After an error, a failed or a finished print the printer waits for an
+    // answer. "OK" gives it (the acknowledge_* process method, then
+    // acknowledged with the error id), "Print Again" repeats the last job.
+    // Both only when the printer offers them (current_process.methods,
+    // can_print_again), as in MakerBot Print 4.10.1.
+    wxBoxSizer* finish_sizer = new wxBoxSizer(wxHORIZONTAL);
+    m_btn_acknowledge = new wxButton(this, wxID_ANY, _L("OK"));
+    m_btn_print_again = new wxButton(this, wxID_ANY, _L("Print Again"));
+    m_btn_acknowledge->SetToolTip(_L("Confirms an error or the end of the print, "
+        "as the button on the printer does."));
+    m_btn_acknowledge->Enable(false);
+    m_btn_print_again->Enable(false);
+    finish_sizer->Add(m_btn_acknowledge, 1, wxRIGHT, FromDIP(5));
+    finish_sizer->Add(m_btn_print_again, 1, 0);
+    control_box->Add(finish_sizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(5));
+    m_lbl_process_error = new wxStaticText(this, wxID_ANY, "");
+    m_lbl_process_error->SetForegroundColour(wxColour(208, 27, 27));
+    m_lbl_process_error->Hide();
+    control_box->Add(m_lbl_process_error, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(5));
+
     // Material: preheat + unload filament in one row. "Load"
     // only makes sense at the printer itself (Daniel's decision).
     wxBoxSizer* material_sizer = new wxBoxSizer(wxHORIZONTAL);
@@ -1001,6 +1048,8 @@ void MakerbotDevicePanel::build_hardware_controls_section() {
     m_btn_pause->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("pause"); });
     m_btn_resume->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("resume"); });
     m_btn_cancel->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("cancel"); });
+    m_btn_acknowledge->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("acknowledge"); });
+    m_btn_print_again->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("print_again"); });
     m_btn_rename->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
         wxTextEntryDialog dlg(this, _L("New printer name:"), _L("Rename Printer"), wxEmptyString);
         if (dlg.ShowModal() == wxID_OK) {
@@ -1301,6 +1350,9 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
     int timeout_s = 5;
     wxString success_message; // empty = no success message
     std::function<void(const nlohmann::json&)> on_result; // set = show result instead of a fixed message
+    std::vector<kaiten::Request> requests; // set = these calls in order instead of method/params
+    bool clear_plate_after = false;
+    const kaiten::ProcessState process = m_process ? *m_process : kaiten::ProcessState{};
 
     if (action_id == "start_print") {
         // Dedicated multi-stage flow (camera dialog + print->put) - not
@@ -1327,6 +1379,22 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
         // internal by its leading underscore and never reachable over RPC.
         method = "cancel";
         success_message = _L("Cancel command sent to the printer.");
+    } else if (action_id == "acknowledge") {
+        // The state the button was enabled for; the telemetry shows the result.
+        requests = kaiten::acknowledge_requests(process);
+        if (requests.empty())
+            return;
+    } else if (action_id == "print_again") {
+        if (wxMessageDialog(this, _L("Print the last job again?\nMake sure the build plate is empty."),
+                _L("Print Again"), wxYES_NO | wxICON_QUESTION).ShowModal() != wxID_YES)
+            return;
+        // The finished or failed job is acknowledged first, as MakerBot Print
+        // does; the plate question of the new job is answered with the
+        // confirmation above.
+        requests          = kaiten::print_again_requests(process);
+        clear_plate_after = true;
+        timeout_s         = 10;
+        success_message   = _L("The printer prints the last job again.");
     } else if (action_id == "rename") {
         method = "change_machine_name";
         params["machine_name"] = m_pending_rename_name;
@@ -1384,8 +1452,13 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
     std::unique_ptr<PrintHost> host(PrintHost::get_print_host(const_cast<DynamicPrintConfig*>(m_active_config)));
     if (!dynamic_cast<MakerbotLink*>(host.get())) return;
 
-    auto job = std::make_shared<KaitenActionJob>(this, std::move(host), m_kaiten_session,
-                                                  method, params, timeout_s, success_message, on_result);
+    std::shared_ptr<KaitenActionJob> job;
+    if (requests.empty())
+        job = std::make_shared<KaitenActionJob>(this, std::move(host), m_kaiten_session,
+                                                method, params, timeout_s, success_message, on_result);
+    else
+        job = std::make_shared<KaitenActionJob>(this, std::move(host), m_kaiten_session, std::move(requests),
+                                                timeout_s, success_message, on_result, clear_plate_after);
     m_kaiten_worker->push(job);
 }
 
@@ -1520,20 +1593,32 @@ void MakerbotDevicePanel::set_extruder_info(const wxString& type_text, const wxS
     }
 }
 
-void MakerbotDevicePanel::apply_control_button_states(const std::string& status) {
-    // A: enable control buttons per process step (firmware state model).
-    // suspend only in step "printing", resume in "suspending"/"suspended";
-    // cancel only with an active process; preheat/unload/start only when idle.
-    const bool idle      = (status == "Idle");
-    const bool printing  = (status == "printing");
-    const bool suspended = (status == "suspended" || status == "suspending");
-    const bool active    = !idle && (status != "Connected");
-    if (m_btn_pause)       m_btn_pause->Enable(printing);
-    if (m_btn_resume)      m_btn_resume->Enable(suspended);
-    if (m_btn_cancel)      m_btn_cancel->Enable(active);
-    if (m_btn_preheat)     m_btn_preheat->Enable(idle);
-    if (m_btn_unload_fil)  m_btn_unload_fil->Enable(idle);
-    if (m_btn_start_print) m_btn_start_print->Enable(idle);
+void MakerbotDevicePanel::apply_process_state(const kaiten::ProcessState& state) {
+    // What the printer allows in its current process (step, methods,
+    // cancellable, can_print_again, error), the fields MakerBot Print reads
+    // (utils/printerDetails.js). The decision is kaiten::controls_for().
+    if (!m_process)
+        m_process = std::make_unique<kaiten::ProcessState>();
+    *m_process = state;
+    const kaiten::Controls c = kaiten::controls_for(state);
+    if (m_btn_pause)       m_btn_pause->Enable(c.pause);
+    if (m_btn_resume)      m_btn_resume->Enable(c.resume);
+    if (m_btn_cancel)      m_btn_cancel->Enable(c.cancel);
+    if (m_btn_acknowledge) m_btn_acknowledge->Enable(c.acknowledge);
+    if (m_btn_print_again) m_btn_print_again->Enable(c.print_again);
+    if (m_btn_preheat)     m_btn_preheat->Enable(c.idle);
+    if (m_btn_unload_fil)  m_btn_unload_fil->Enable(c.idle);
+    if (m_btn_start_print) m_btn_start_print->Enable(c.idle);
+    if (m_lbl_process_error) {
+        const bool show = state.error_code != 0;
+        if (show)
+            m_lbl_process_error->SetLabel(wxString::Format(
+                _L("Printer error %d. Check the printer's display, then press OK."), state.error_code));
+        if (show != m_lbl_process_error->IsShown()) {
+            m_lbl_process_error->Show(show);
+            Layout();
+        }
+    }
 }
 
 void MakerbotDevicePanel::set_z_offset_controls_enabled(bool enabled) {

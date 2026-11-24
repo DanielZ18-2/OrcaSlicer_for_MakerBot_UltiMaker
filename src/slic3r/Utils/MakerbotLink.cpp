@@ -34,6 +34,7 @@
 #include <nlohmann/json.hpp>
 #include <wx/string.h>
 
+#include <algorithm>
 #include <random>
 #include <string>
 #include <sstream>
@@ -45,6 +46,116 @@ namespace ssl  = boost::asio::ssl;
 using tcp      = boost::asio::ip::tcp;
 
 namespace Slic3r {
+
+// -- kaiten state and requests ------------------------------------------------
+namespace kaiten {
+
+bool ProcessState::has_method(const std::string& method) const
+{
+    return std::find(methods.begin(), methods.end(), method) != methods.end();
+}
+
+ProcessState parse_process(const nlohmann::json& info)
+{
+    ProcessState s;
+    if (!info.is_object() || !info.contains("current_process") || !info["current_process"].is_object())
+        return s;
+    const nlohmann::json& cp = info["current_process"];
+    s.active = true;
+    if (cp.contains("name") && cp["name"].is_string())
+        s.name = cp["name"].get<std::string>();
+    if (cp.contains("step") && cp["step"].is_string())
+        s.step = cp["step"].get<std::string>();
+    if (cp.contains("methods") && cp["methods"].is_array())
+        for (const nlohmann::json& m : cp["methods"])
+            if (m.is_string())
+                s.methods.push_back(m.get<std::string>());
+    // kaiten is Python: a flag can come as a number or null, not only as bool.
+    auto flag = [&cp](const char* key, bool absent) {
+        if (!cp.contains(key))
+            return absent;
+        const nlohmann::json& v = cp[key];
+        if (v.is_boolean())
+            return v.get<bool>();
+        if (v.is_number())
+            return v.get<double>() != 0.0;
+        return false;
+    };
+    // A firmware without the field keeps the old behaviour: cancel offered.
+    s.cancellable     = flag("cancellable", true);
+    s.cancelled       = flag("cancelled", false);
+    s.can_print_again = flag("can_print_again", false);
+    if (cp.contains("error") && cp["error"].is_object()) {
+        const nlohmann::json& e = cp["error"];
+        if (e.contains("code") && e["code"].is_number_integer())
+            s.error_code = e["code"].get<int>();
+        if (e.contains("error_id") && e["error_id"].is_number_integer())
+            s.error_id = e["error_id"].get<long long>();
+    }
+    return s;
+}
+
+// The acknowledge methods in the order MakerBot Print looks for them.
+static const char* const ACKNOWLEDGE_METHODS[] = {
+    "acknowledge_error", "acknowledge_failure", "acknowledge_completed", "acknowledge_success"};
+
+static std::string acknowledge_method(const ProcessState& s)
+{
+    for (const char* m : ACKNOWLEDGE_METHODS)
+        if (s.has_method(m))
+            return m;
+    return {};
+}
+
+static Request process_method_request(const std::string& method)
+{
+    return {"process_method", {{"method", method}, {"params", nlohmann::json::object()}}};
+}
+
+Controls controls_for(const ProcessState& s)
+{
+    Controls c;
+    if (!s.active) {
+        c.idle = true;
+        return c;
+    }
+    if (s.methods.empty()) {
+        // No list of allowed methods: go by the step, as before.
+        c.pause  = s.step == "printing";
+        c.resume = s.step == "suspended" || s.step == "suspending";
+    } else {
+        c.pause  = s.has_method("suspend");
+        c.resume = s.has_method("resume");
+    }
+    c.cancel      = s.cancellable && !s.cancelled;
+    c.acknowledge = !acknowledge_method(s).empty();
+    c.print_again = s.can_print_again && (s.step == "failed" || s.step == "completed") &&
+                    !s.has_method("acknowledge_failure");
+    return c;
+}
+
+std::vector<Request> acknowledge_requests(const ProcessState& s)
+{
+    std::vector<Request> out;
+    const std::string method = acknowledge_method(s);
+    if (!method.empty())
+        out.push_back(process_method_request(method));
+    if (s.error_id >= 0)
+        out.push_back({"acknowledged", {{"error_id", s.error_id}}});
+    return out;
+}
+
+std::vector<Request> print_again_requests(const ProcessState& s)
+{
+    std::vector<Request> out;
+    const std::string ack = s.step == "failed" ? "acknowledge_failure" : "acknowledge_completed";
+    if (s.has_method(ack))
+        out.push_back(process_method_request(ack));
+    out.push_back({"print_again", nlohmann::json::object()});
+    return out;
+}
+
+} // namespace kaiten
 
 // -- Birdwing Raw SSL RPC Client -----------------------------------------------
 // Sends one JSON-RPC request and reads one JSON-RPC response over raw SSL TCP.
@@ -793,16 +904,26 @@ bool MakerbotLink::kaiten_print_and_upload(KaitenSession& session,
         return false;
     }
 
-    // Step 3: build-plate confirmation like the original software.
-    // The host dialog was the user's confirmation; now we tell the
-    // the printer that the plate is clear, so it starts WITHOUT a wheel press.
-    // hardware-documented flow: after the upload the process enters
-    // step=="clear_build_plate" and offers the method "build_plate_cleared"
-    // state. We wait specifically for this state (max 15s) and then send it
-    // over the SAME session (the print process is tied to this connection).
+    // Step 3: build-plate confirmation like the original software. The host
+    // dialog was the user's confirmation; now we tell the printer the plate
+    // is clear, so it starts without a wheel press.
+    clear_build_plate(session);
+
+    BOOST_LOG_TRIVIAL(info) << "MakerbotLink: print+upload complete for " << remote_path;
+    return true;
+}
+
+
+bool MakerbotLink::clear_build_plate(KaitenSession& session, int timeout_s) const
+{
+    // Hardware-documented flow: the print process enters step
+    // "clear_build_plate" and offers the method "build_plate_cleared". We
+    // wait for this state and answer over the SAME session (the print
+    // process is tied to this connection).
+    bool cleared = false;
     {
         const auto deadline = std::chrono::steady_clock::now()
-                            + std::chrono::seconds(15);
+                            + std::chrono::seconds(timeout_s);
         bool ready = false;
         while (std::chrono::steady_clock::now() < deadline) {
             nlohmann::json si;
@@ -844,6 +965,7 @@ bool MakerbotLink::kaiten_print_and_upload(KaitenSession& session,
             nlohmann::json r3;
             std::string e3;
             if (session.call("process_method", bpc, r3, e3, 10)) {
+                cleared = true;
                 BOOST_LOG_TRIVIAL(info) << "MakerbotLink: build_plate_cleared ok"
                     " -> Druck startet ohne Raddruck";
             } else {
@@ -858,10 +980,8 @@ bool MakerbotLink::kaiten_print_and_upload(KaitenSession& session,
         }
     }
 
-    BOOST_LOG_TRIVIAL(info) << "MakerbotLink: print+upload complete for " << remote_path;
-    return true;
+    return cleared;
 }
-
 
 // -- Plaintext kaiten session (port 9999) -------------------------------------
 

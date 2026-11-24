@@ -19,9 +19,67 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <memory>
+#include <vector>
 #include <wx/string.h>
 
 namespace Slic3r {
+
+// -- kaiten state and requests ------------------------------------------------
+// What the device tab decides, kept apart from the GUI and the socket so a
+// unit test can check it. Names as kaiten uses them, taken from MakerBot Print
+// 4.10.1 (utils/printerDetails.js, makerbot-printer.js,
+// actions/printerDetailsActions.js) and Desktop 3.10 (conveyor
+// machine/birdwing.py).
+namespace kaiten {
+
+// One JSON-RPC call.
+struct Request
+{
+    std::string    method;
+    nlohmann::json params;
+};
+
+// The process get_system_information reports in current_process.
+struct ProcessState
+{
+    bool                     active          = false; // current_process is set
+    std::string              name;                    // e.g. "PrintProcess"
+    std::string              step;                    // e.g. "printing", "completed"
+    std::vector<std::string> methods;                 // process methods allowed now
+    bool                     cancellable     = false;
+    bool                     cancelled       = false;
+    bool                     can_print_again = false;
+    int                      error_code      = 0;     // current_process.error.code
+    long long                error_id        = -1;    // current_process.error.error_id
+
+    bool has_method(const std::string& method) const;
+};
+
+// info: the object get_system_information returns.
+ProcessState parse_process(const nlohmann::json& info);
+
+// What the device tab offers in a state.
+struct Controls
+{
+    bool pause       = false;
+    bool resume      = false;
+    bool cancel      = false;
+    bool acknowledge = false; // "OK" for an error, a failed or a finished job
+    bool print_again = false;
+    bool idle        = false; // preheat, unload and start print
+};
+Controls controls_for(const ProcessState& state);
+
+// The calls behind "OK": the process method the printer waits for, then
+// acknowledged(error_id) if the state carries an error. Empty if the printer
+// waits for nothing.
+std::vector<Request> acknowledge_requests(const ProcessState& state);
+
+// The calls behind "Print again": the finished or failed job is acknowledged
+// first, as MakerBot Print does, then print_again.
+std::vector<Request> print_again_requests(const ProcessState& state);
+
+} // namespace kaiten
 
 // Persistent plaintext kaiten session on port 9999. Opened once (e.g. when
 // the Device tab becomes visible for a Birdwing printer) and reused for
@@ -129,6 +187,12 @@ public:
     bool kaiten_print_and_upload(KaitenSession& session,
                                  const std::string& local_path,
                                  ProgressFn prg_fn, std::string& error) const;
+
+    // Waits (up to timeout_s) until the print process asks for the build
+    // plate and answers build_plate_cleared over the same session. Called
+    // after the user confirmed an empty plate in Orca. False: the printer
+    // did not ask in time or refused; it then waits for its own knob.
+    bool clear_build_plate(KaitenSession& session, int timeout_s = 15) const;
 
 
     // Also try Desktop 3.10 HTTPS auth (port 443) as fallback
