@@ -26855,7 +26855,7 @@ msgstr "Máy in vật lý"
 msgid "Print Host upload"
 msgstr "Tải lên máy chủ in"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -26868,9 +26868,6 @@ msgstr "Chọn một máy in Flashforge"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "Máy in đã phát hiện"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Không thể có tham chiếu máy chủ máy in hợp lệ"

@@ -26209,7 +26209,7 @@ msgstr "Fyzická tiskárna"
 msgid "Print Host upload"
 msgstr "Nahrání na tiskový server"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -26222,9 +26222,6 @@ msgstr "Vyberte tiskárnu Flashforge"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "Nalezené tiskárny"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Nepodařilo se získat platný odkaz na Host tiskárny"

@@ -26438,7 +26438,7 @@ msgstr "물리 프린터"
 msgid "Print Host upload"
 msgstr "출력 호스트 업로드"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -26451,9 +26451,6 @@ msgstr "Flashforge 프린터 선택"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "검색된 프린터"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "유효한 프린터 호스트 참조를 가져올 수 없습니다"

@@ -25582,7 +25582,7 @@ msgstr "Физический принтер"
 msgid "Print Host upload"
 msgstr "Загрузка на хост печати"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -25593,9 +25593,6 @@ msgstr "Выберите принтер Flashforge"
 
 msgid "Discovered Printers"
 msgstr "Обнаруженные принтеры"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 # Reference тут – кодерский термин. Перефразировал, чтобы было понятно "не технарям"
 msgid "Could not get a valid Printer Host reference"

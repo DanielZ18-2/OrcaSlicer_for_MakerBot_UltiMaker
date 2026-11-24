@@ -25957,7 +25957,7 @@ msgstr "Fizinis spausdintuvas"
 msgid "Print Host upload"
 msgstr "Įkėlimas spausdinimui tinkle"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -25968,9 +25968,6 @@ msgstr "Pasirinkite „Flashforge“ spausdintuvą"
 
 msgid "Discovered Printers"
 msgstr "Aptikti spausdintuvai"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Nepavyko gauti galiojančios tinklinio spausdintuvo nuorodos"

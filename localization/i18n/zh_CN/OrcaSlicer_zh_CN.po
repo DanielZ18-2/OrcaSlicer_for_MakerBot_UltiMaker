@@ -26808,7 +26808,7 @@ msgstr "物理打印机"
 msgid "Print Host upload"
 msgstr "打印主机上传"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -26819,9 +26819,6 @@ msgstr "选择一台 Flashforge 打印机"
 
 msgid "Discovered Printers"
 msgstr "已发现的打印机"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "无法获取有效的打印机引用"

@@ -25966,7 +25966,7 @@ msgstr "Fiziksel Yazıcı"
 msgid "Print Host upload"
 msgstr "Yazıcı Bağlantı Ayarları"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -25979,9 +25979,6 @@ msgstr "Bir Flashforge yazıcısı seçin"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "Bulunan Yazıcılar"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Geçerli bir Yazıcı Ana Bilgisayarı referansı alınamadı"

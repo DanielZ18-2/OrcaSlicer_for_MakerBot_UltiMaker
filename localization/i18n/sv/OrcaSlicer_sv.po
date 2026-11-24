@@ -28149,7 +28149,7 @@ msgstr "Fysisk printer"
 msgid "Print Host upload"
 msgstr "Uppladdning utskriftsvärd"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -28162,9 +28162,6 @@ msgstr "Välj en Flashforge-skrivare"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "Upptäckta skrivare"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Det gick inte att hämta en giltig printer värdreferens"

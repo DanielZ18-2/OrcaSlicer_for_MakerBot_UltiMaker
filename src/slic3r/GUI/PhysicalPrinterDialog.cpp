@@ -211,8 +211,8 @@ void PhysicalPrinterDialog::build_printhost_settings(ConfigOptionsGroup* m_optgr
                                 m_config->set_key_value("printhost_password",
                                     new ConfigOptionString("OrcaSlicer:" + dlg.get_token()));
                                 show_info(this,
-                                    _L("MakerBot Birdwing paired successfully! "
-                                       "The token has been saved."),
+                                    _L("MakerBot printer paired successfully! "
+                                       "The authorization token has been saved."),
                                     _L("Connected"));
                             }
                         }
@@ -305,7 +305,7 @@ void PhysicalPrinterDialog::build_printhost_settings(ConfigOptionsGroup* m_optgr
                                 m_config->set_key_value("printhost_password",
                                     new ConfigOptionString("OrcaSlicer:" + dlg.get_token()));
                                 show_info(this,
-                                    _L("MakerBot Birdwing paired successfully! "
+                                    _L("MakerBot printer paired successfully! "
                                        "The authorization token has been saved."),
                                     _L("Connected"));
                             }
@@ -383,7 +383,7 @@ void PhysicalPrinterDialog::build_printhost_settings(ConfigOptionsGroup* m_optgr
                     m_optgroup->set_value("printhost_password", wxString::FromUTF8("OrcaSlicer:" + token), true);
                     m_config->set_key_value("printhost_password", new ConfigOptionString("OrcaSlicer:" + token));
                     kaiten_wipe(token);
-                    show_info(this, _L("MakerBot Birdwing paired successfully! The authorization token has been saved."),
+                    show_info(this, _L("MakerBot printer paired successfully! The authorization token has been saved."),
                               _L("Connected"));
                 }
             }

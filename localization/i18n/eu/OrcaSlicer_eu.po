@@ -25569,7 +25569,7 @@ msgstr "Inprimagailu fisikoa"
 msgid "Print Host upload"
 msgstr "Inprimatze-ostalariaren karga"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -25580,9 +25580,6 @@ msgstr "Hautatu Flashforge inprimagailu bat"
 
 msgid "Discovered Printers"
 msgstr "Aurkitutako inprimagailuak"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Ezin izan da inprimagailu-ostalariaren erreferentzia baliozkorik lortu"

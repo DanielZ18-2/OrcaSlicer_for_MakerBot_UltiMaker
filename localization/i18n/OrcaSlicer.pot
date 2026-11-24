@@ -22711,7 +22711,7 @@ msgstr ""
 msgid "Print Host upload"
 msgstr ""
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -22721,9 +22721,6 @@ msgid "Select a Flashforge printer"
 msgstr ""
 
 msgid "Discovered Printers"
-msgstr ""
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Could not get a valid Printer Host reference"

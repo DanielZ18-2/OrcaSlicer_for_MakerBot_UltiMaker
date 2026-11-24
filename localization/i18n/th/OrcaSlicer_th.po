@@ -26023,7 +26023,7 @@ msgstr "เครื่องพิมพ์ทางกายภาพ"
 msgid "Print Host upload"
 msgstr "อัพโหลดโฮสต์การพิมพ์"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -26034,9 +26034,6 @@ msgstr "เลือกเครื่องพิมพ์ Flashforge"
 
 msgid "Discovered Printers"
 msgstr "เครื่องพิมพ์ที่ค้นพบ"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "ไม่สามารถรับข้อมูลอ้างอิงโฮสต์เครื่องพิมพ์ที่ถูกต้อง"

@@ -27318,7 +27318,7 @@ msgstr "実物プリンター"
 msgid "Print Host upload"
 msgstr "プリントホストのアップロード"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -27331,9 +27331,6 @@ msgstr "Flashforgeプリンターを選択"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "検出されたプリンター"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "有効なプリンタホスト参照を取得できませんでした"

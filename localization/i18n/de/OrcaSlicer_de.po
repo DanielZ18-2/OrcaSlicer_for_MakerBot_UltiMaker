@@ -25798,8 +25798,9 @@ msgstr "Drucker"
 msgid "Print Host upload"
 msgstr "Hochladen zum Druck-Host"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
-msgstr "MakerBot Birdwing erfolgreich gekoppelt! Das Token wurde gespeichert."
+# --- MakerBot / UltiMaker fork ---
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
+msgstr "MakerBot-Drucker erfolgreich gekoppelt! Das Berechtigungstoken wurde gespeichert."
 
 msgid "Connected"
 msgstr "Verbunden"
@@ -25809,10 +25810,6 @@ msgstr "Wählen Sie einen Flashforge-Drucker aus"
 
 msgid "Discovered Printers"
 msgstr "Gefundene Drucker"
-
-# --- MakerBot / UltiMaker fork ---
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr "MakerBot Birdwing erfolgreich gekoppelt! Das Berechtigungstoken wurde gespeichert."
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Konnte keine gültige Referenz zum Druck-Host erhalten"

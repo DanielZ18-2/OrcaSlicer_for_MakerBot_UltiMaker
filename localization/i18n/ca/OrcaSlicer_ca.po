@@ -26211,7 +26211,7 @@ msgstr "Impressora Física"
 msgid "Print Host upload"
 msgstr "Pujada al amfitrió( host ) d'impressió"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -26224,9 +26224,6 @@ msgstr "Seleccioneu una impressora Flashforge"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "Impressores detectades"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "No s'ha pogut aconseguir una referència vàlida d'amfitrió( host ) d'impressora"

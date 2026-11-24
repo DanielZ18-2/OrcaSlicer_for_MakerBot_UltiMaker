@@ -27963,7 +27963,7 @@ msgstr "Fysieke printer"
 msgid "Print Host upload"
 msgstr "Host-upload afdrukken"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -27976,9 +27976,6 @@ msgstr "Selecteer een Flashforge-printer"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "Gevonden printers"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Kon geen geldige printerhostreferentie krijgen"

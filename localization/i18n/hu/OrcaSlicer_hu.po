@@ -26064,7 +26064,7 @@ msgstr "Fizikai nyomtató"
 msgid "Print Host upload"
 msgstr "Feltöltés a nyomtatóra"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -26077,9 +26077,6 @@ msgstr "Válassz egy Flashforge nyomtatót"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "Megtalált nyomtatók"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Nem sikerült érvényes nyomtató hivatkozást lekérni"

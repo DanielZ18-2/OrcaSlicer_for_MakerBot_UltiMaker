@@ -26496,7 +26496,7 @@ msgstr "Fizyczna drukarka"
 msgid "Print Host upload"
 msgstr "Przesyłanie do hosta drukowania"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -26509,9 +26509,6 @@ msgstr "Wybierz drukarkę Flashforge"
 # AI Translated
 msgid "Discovered Printers"
 msgstr "Wykryte drukarki"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Nie można uzyskać ważnego odniesienia do hosta drukarki"

@@ -26500,7 +26500,7 @@ msgstr "Фізичний принтер"
 msgid "Print Host upload"
 msgstr "Завантаження хоста друку"
 
-msgid "MakerBot Birdwing paired successfully! The token has been saved."
+msgid "MakerBot printer paired successfully! The authorization token has been saved."
 msgstr ""
 
 msgid "Connected"
@@ -26511,9 +26511,6 @@ msgstr "Вибрати принтер Flashforge"
 
 msgid "Discovered Printers"
 msgstr "Виявлення принтерів"
-
-msgid "MakerBot Birdwing paired successfully! The authorization token has been saved."
-msgstr ""
 
 msgid "Could not get a valid Printer Host reference"
 msgstr "Неможливо отримати дійсне посилання на хост принтера"
