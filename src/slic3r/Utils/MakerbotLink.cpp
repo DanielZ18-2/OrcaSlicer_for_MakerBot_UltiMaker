@@ -405,19 +405,17 @@ MakerbotLink::MakerbotLink(DynamicPrintConfig* config)
         m_host = m_host.substr(0, port_colon);
     }
 
-    // Flavor detection
-    if (const auto* gcf = config->opt<ConfigOptionEnum<GCodeFlavor>>("gcode_flavor"))
-        m_is_birdwing = (gcf->value == gcfMakerBotBirdwing);
-
-    // Default: Birdwing SSL on port 12309
-    // Override: if user entered :2222 -> Lava/Method HTTP
-    if (m_port == LAVA_PORT && !m_is_birdwing) {
-        // No explicit port -> assume Birdwing
+    // The port alone picks the channel. No port, ":2222" and ":12309" all
+    // mean the kaiten channel (SSL 12309 for the test, plain 9999 for the
+    // session); only another explicit port selects the HTTP path in
+    // lava_rpc(). gcode_flavor is not read here on purpose: a profile holds
+    // it as ConfigOptionEnumGeneric, which opt<ConfigOptionEnum<GCodeFlavor>>
+    // (a dynamic_cast) never found - except after the flavor was edited in
+    // the same session, and then a Z18 without a port went to HTTP 2222.
+    if (m_port == LAVA_PORT || m_port == SSL_PORT_BIRDWING) {
         m_port        = SSL_PORT_BIRDWING;
         m_is_birdwing = true;
     }
-    if (m_port == SSL_PORT_BIRDWING) m_is_birdwing = true;
-    if (m_port == LAVA_PORT)         m_is_birdwing = false;
 
     BOOST_LOG_TRIVIAL(debug) << "MakerbotLink: host=" << m_host
                              << " port=" << m_port
@@ -1106,8 +1104,8 @@ wxString MakerbotLink::get_test_ok_msg() const
 wxString MakerbotLink::get_test_failed_msg(wxString& msg) const
 {
     const std::string hint = m_is_birdwing
-        ? "Port 12309 SSL. For Lava/Method printers add :2222 to the IP."
-        : "Port 2222 HTTP. For Birdwing printers (Z18/Replicator+) remove :2222.";
+        ? "Port 12309 SSL. Enter the printer's address without a port."
+        : "HTTP with the port given in the address. For MakerBot printers remove the port.";
     return msg.empty()
         ? wxString::FromUTF8(hint)
         : msg + wxString::FromUTF8(" - ") + wxString::FromUTF8(hint);
