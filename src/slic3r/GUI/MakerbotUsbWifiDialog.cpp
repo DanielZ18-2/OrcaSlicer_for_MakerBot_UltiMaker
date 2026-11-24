@@ -51,11 +51,14 @@ bool pause_while_alive(const std::shared_ptr<std::atomic<bool>>& alive, int ms)
     return *alive;
 }
 
-// Runs `ui` on the GUI thread if the dialog still exists. Jobs call this
-// with their own copy of `alive`, never through the dialog object, which
-// may already be gone when a detached job finishes.
+// Runs `ui` on the GUI thread if the dialog still exists. Jobs and the
+// session's reader call this with their own copy of `alive`, never through
+// the dialog object, which may already be gone when a detached job ends;
+// at the end of the program wxTheApp may be gone as well.
 void post_ui(const std::shared_ptr<std::atomic<bool>>& alive, std::function<void()> ui)
 {
+    if (!*alive || !wxTheApp)
+        return;
     wxTheApp->CallAfter([alive, ui] {
         if (*alive)
             ui();
@@ -206,13 +209,10 @@ void MakerbotUsbWifiDialog::run_job(std::function<void()> job)
     auto alive = m_alive;
     m_worker = std::thread([this, alive, job] {
         job();
-        if (*alive)
-            wxTheApp->CallAfter([this, alive] {
-                if (!*alive)
-                    return;
-                m_busy = false;
-                update_buttons();
-            });
+        post_ui(alive, [this] {
+            m_busy = false;
+            update_buttons();
+        });
     });
 }
 
@@ -475,9 +475,8 @@ void MakerbotUsbWifiDialog::open_device(size_t index)
                 return;
             *last_process = proc;
             if (proc == "WifiSetupProcess" || proc == "SetupProcess")
-                wxTheApp->CallAfter([this, alive] {
-                    if (*alive)
-                        set_status(_L("The printer is in Wi-Fi setup by phone (it shows its own hotspot). Cancel the Wi-Fi setup on the printer display, then click \"Search\" again."), true);
+                post_ui(alive, [this] {
+                    set_status(_L("The printer is in Wi-Fi setup by phone (it shows its own hotspot). Cancel the Wi-Fi setup on the printer display, then click \"Search\" again."), true);
                 });
         });
         std::string err;
