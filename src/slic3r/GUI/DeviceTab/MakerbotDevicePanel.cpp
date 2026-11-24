@@ -10,7 +10,6 @@
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/format.hpp"
-#include "slic3r/GUI/DeviceCore/DevFirmware.h"
 #include "slic3r/Utils/PrintHost.hpp"
 #include "slic3r/Utils/MakerbotLink.hpp"
 #include "slic3r/GUI/Jobs/Job.hpp"

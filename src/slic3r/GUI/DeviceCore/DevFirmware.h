@@ -4,10 +4,10 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <wx/string.h>
-#include <vector>
 
 namespace Slic3r {
 
+//Previous definitions
 class MachineObject;
 
 // Orca: firmware-type enum consumed by DeviceManager/UpgradePanel; no reference-side equivalent yet
@@ -21,12 +21,13 @@ enum PrinterFirmwareType
 class FirmwareInfo
 {
 public:
-    std::string module_type;    // e.g., ota or ams
+    std::string module_type;    // ota or ams
     std::string version;
-    std::string url;            // Holds the local file path for offline updates (.hex or .zip)
+    std::string url;
     std::string name;
     std::string description;
 };
+
 
 class DevFirmwareVersionInfo
 {
@@ -55,21 +56,14 @@ public:
 
 };
 
+
 class DevFirmware
 {
-private:
-    MachineObject* m_owner;
-
 public:
     DevFirmware(MachineObject* obj) : m_owner(obj) {}
 
-    // --- Local Firmware Registry ---
-    std::vector<FirmwareInfo> get_local_firmwares() const;
-    bool has_local_firmware() const;
-
-    // --- AVRDUDE USB Flashing Routine for Legacy MakerBot/UltiMaker ---
-    // Executes the avrdude binary bundled in the resources folder
-    static bool flash_via_usb(const std::string& hex_path, const std::string& serial_port, std::string& output_log);
+private:
+    [[maybe_unused]] MachineObject* m_owner = nullptr;
 };
 
 } // namespace Slic3r
