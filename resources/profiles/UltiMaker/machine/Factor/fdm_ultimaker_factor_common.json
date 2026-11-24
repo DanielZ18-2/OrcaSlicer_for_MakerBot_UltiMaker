@@ -5,5 +5,9 @@
     "from": "system",
     "instantiation": "false",
     "gcode_flavor": "griffin",
-    "default_bed_type": "1"
+    "default_bed_type": "1",
+    "extruder_offset": [
+        "0x0",
+        "18x0"
+    ]
 }

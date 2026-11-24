@@ -78,5 +78,8 @@
 	"machine_max_speed_y": [
 		"300",
 		"300"
+	],
+	"extruder_offset": [
+		"0x0"
 	]
 }
