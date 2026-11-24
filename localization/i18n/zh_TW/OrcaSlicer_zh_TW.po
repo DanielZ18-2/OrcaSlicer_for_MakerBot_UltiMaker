@@ -27670,6 +27670,9 @@ msgstr "密碼錯誤"
 msgid "Could not get resources to create a new connection"
 msgstr "無法取得建立新連線所需的資源"
 
+msgid "The printer did not answer in time."
+msgstr ""
+
 #. TRN %1% is the firmware version on the printer, %2% the newer one it offers.
 #, boost-format
 msgid "The printer runs firmware %1%; version %2% is available. Update it on the printer."
@@ -27717,6 +27720,9 @@ msgstr "無效的驗證資訊"
 # AI Translated
 msgid "Error: No authentication credentials found!"
 msgstr "錯誤：找不到驗證資訊！"
+
+msgid "UltiMaker printers print every file sent over the network and cannot store it. Use \"Upload and Print\"."
+msgstr ""
 
 msgid "Upload not enabled on FlashAir card."
 msgstr "FlashAir 卡上未啟用上傳。"
@@ -40744,17 +40750,17 @@ msgstr ""
 msgid "Pairs Orca Slicer with this printer over the USB cable, without confirming on the printer display. The pairing is saved together with the IP address."
 msgstr ""
 
+msgid "Paired over USB. Connect the printer to a network: the pairing is saved together with its IP address."
+msgstr ""
+
+msgid "Paired over USB. Click \"Use this IP address\" to save the address and the pairing."
+msgstr ""
+
 msgid "Pairing over USB..."
 msgstr ""
 
 #, c-format, boost-format
 msgid "Pairing over USB did not work (%s). Nothing was changed; pairing over the network with a confirmation on the printer works as before."
-msgstr ""
-
-msgid "Paired over USB. Connect the printer to a network: the pairing is saved together with its IP address."
-msgstr ""
-
-msgid "Paired over USB. Click \"Use this IP address\" to save the address and the pairing."
 msgstr ""
 
 #, c-format, boost-format
