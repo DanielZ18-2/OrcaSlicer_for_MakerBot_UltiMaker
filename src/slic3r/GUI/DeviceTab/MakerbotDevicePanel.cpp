@@ -918,6 +918,15 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
     m_lbl_telemetry_status       = nullptr;
     m_lbl_telemetry_progress     = nullptr;
     m_lbl_time_remaining         = nullptr;
+    m_btn_acknowledge            = nullptr;
+    m_btn_print_again            = nullptr;
+    m_lbl_process_error          = nullptr;
+    m_chk_sound                  = nullptr;
+    m_chk_slip                   = nullptr;
+    m_chk_analytics              = nullptr;
+    m_chk_reflector              = nullptr;
+    m_btn_info                   = nullptr;
+    m_btn_logs                   = nullptr;
 
     // An open session belongs to the PREVIOUS printer - otherwise we would
     // silently keep talking to the old host after a printer switch
