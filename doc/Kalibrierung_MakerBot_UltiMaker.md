@@ -1,229 +1,206 @@
 # Filamentkalibrierung auf MakerBot- und UltiMaker-Druckern
 
-Stand 21.08.2026 · gilt für den Fork
-`DanielZ18-2/Orca-UltiMaker`, Zweig
-`feature/makerbot-ultimaker-native-support`
+Für Test 3 (Version 2026.12.0, Basis OrcaSlicer 2.5.2) dieses inoffiziellen
+OrcaSlicer-Forks. Deutsche Fassung von
+[Calibration_MakerBot_UltiMaker.md](Calibration_MakerBot_UltiMaker.md); beide haben
+denselben Stand. Welcher Drucker zu welcher Klasse gehört, steht in
+[SUPPORTED_PRINTERS.md](SUPPORTED_PRINTERS.md).
 
-> **Überholt in Teilen.** Die aktuelle Fassung zum Stand von Test 2
-> (`v2026.9.0-test2`) ist die englische:
-> [Calibration_MakerBot_UltiMaker.md](Calibration_MakerBot_UltiMaker.md).
-> Abweichend von dieser deutschen Fassung vom 21.08. gilt: Pressure Advance ist auf
-> S8 und Factor 4+ wirksam und sonst ausgeblendet, die Method erhält
-> Beschleunigung über den Dateikopf, Kreisbögen brechen den Export bei
-> Birdwing und Method ab, und die UltiMaker 2-Familie ist bis auf Weiteres
-> nicht druckbar.
+Eine Kalibrierung wirkt nur, wenn der Befehl, auf dem sie beruht, den Drucker erreicht.
+Bei diesen Geräten hängt das vom **Ausgabeweg** ab, nicht vom Modell. Diese Anleitung sagt
+je Weg, welche Kalibrierungen von OrcaSlicer wirken, in welcher Reihenfolge man sie
+fährt und wohin jedes Ergebnis gehört.
 
 ---
 
-## 0. Zuerst das Unangenehme: drei Menüpunkte tun hier nichts
+## 1. Zuerst das Unangenehme: manche Menüpunkte tun hier nichts
 
-Orcas Kalibriermenü bietet Verfahren an, die auf **keiner** Maschine dieses
-Forks wirken. Sie erzeugen einen Prüfkörper, der Nutzer misst ihn aus, trägt
-einen Wert ein — und der Wert erreicht den Drucker nie.
-
-| Verfahren | Verlässt sich auf | Warum es hier ausfällt |
+| Kalibrierung | Beruht auf | Was in diesem Build passiert |
 |---|---|---|
-| **Pressure Advance** (Line / Pattern / Tower) | `M900 K…` | Der MakerBot-Konverter kennt genau 13 Befehle (§ 2); `M900` gehört nicht dazu und wird still verworfen. GPX kennt 59 M-Codes, `M900` ist keiner davon. |
-| **Input Shaping** (Frequenz, Dämpfung) | `M593` | Weder GPX noch der Werkzeugwegkonverter kennen ihn. Keine der erfassten Firmwares führt einen Eingangsformer. |
-| **Cornering / Junction Deviation** | `M204`, `M205` | Beide werden verworfen. Auf Legacy zusätzlich belegt: `ACCELERATION_ACTIVE` steht im EEPROM, nicht in der Datei. |
+| **Pressure Advance** (Linie, Muster, Turm) | `M900` | Nur UltiMaker **S8** und **Factor 4+** haben eine Entsprechung (`M214`) und bekommen sie. UltiMaker **Original / Original+** erhalten `M900`; ob ihre Firmware darauf reagiert, hängt davon ab, wie sie gebaut wurde. Auf **allen anderen** Geräten ist die Einstellung im Filament-Reiter ausgeblendet und die Kalibrierung ausgegraut, weil die Firmware keinen solchen Befehl kennt. |
+| **Input Shaping** (Frequenz, Dämpfung) | `M593` | Auf keinem MakerBot wirksam. Auf UltiMaker-Firmware nicht geprüft; von keiner Wirkung ausgehen. |
+| **Cornering / Junction Deviation** | `M204`, `M205` | Keine Wirkung bei Legacy, Birdwing und der Method-Reihe. Die Method nimmt Beschleunigung nur aus dem Dateikopf, einmal je Datei, und lässt sich deshalb nicht je Lage kalibrieren. S8 und Factor 4+ nutzen stattdessen echten Ruck (`M215`, in m/s³), eingestellt im Prozessprofil; diese Kalibrierung deckt ihn nicht ab. Bei der Sketch-Reihe und den übrigen UltiMaker-Geräten erreichen die Befehle die Firmware; wie sie reagiert, ist am Gerät nicht geprüft. |
 
-**Es gibt einen Ersatz, aber nur für Legacy mit Sailfish:** Der Druckvorhalt
-heißt dort `JKN_ADVANCE_K` und `JKN_ADVANCE_K2` und steht **im EEPROM des
-Geräts**. Er wird mit ReplicatorG oder einem EEPROM-Editor gesetzt, nicht aus
-dem Slicer. Ein Pressure-Advance-Prüfkörper aus Orca kann trotzdem sinnvoll
-sein — man druckt ihn mehrfach und ändert zwischen den Drucken den
-EEPROM-Wert von Hand.
-
-Für Birdwing, Lava und Sketch gibt es keinen Ersatz. Die Firmware ist
-geschlossen und führt keinen entsprechenden Parameter.
+**Einen Ersatz für Pressure Advance gibt es nur bei der MakerBot-Legacy-Reihe mit
+Sailfish-Firmware.** Er heißt `JKN_ADVANCE_K` / `JKN_ADVANCE_K2` und liegt im **EEPROM**
+des Druckers. Gesetzt wird er mit ReplicatorG oder einem EEPROM-Editor, nicht aus dem
+Slicer. Man kann OrcaSlicers Testobjekt trotzdem mehrmals drucken und den EEPROM-Wert
+zwischen den Drucken von Hand ändern.
 
 ---
 
-## 1. Voraussetzung: erst die Profile richtigstellen, dann kalibrieren
+## 2. Die Ausgabewege und was durchkommt
 
-**Nicht vorher kalibrieren.** Vier Werte im Z18-Zweig weichen belegt von
-MakerBots eigenem Profil ab, und zwei davon verschieben das Ergebnis der
-Flusskalibrierung:
+| Befehl | Legacy → `.x3g` | Birdwing → `.makerbot` | Method → `.makerbot` | Sketch → `.makerbot` | UltiMaker S / Factor / 2+ Connect / 3 → `.ufp` | UltiMaker Original → `.gcode` |
+|---|---|---|---|---|---|---|
+| `M104` / `M109` Düsentemperatur | ja | ja | ja | durchgereicht | ja | ja |
+| `M106` / `M107` Bauteillüfter | ja (nur an/aus) | ja | ja | durchgereicht | ja | ja |
+| `M140` / `M190` Betttemperatur | ja | **einmal je Datei** | **einmal je Datei** | durchgereicht | ja | ja |
+| `M141` / `M191` Kammer | nein | **einmal je Datei**¹ | **einmal je Datei**¹ | — | — | — |
+| `M221` Flussfaktor | ja | nein | nein | durchgereicht | ja | ja |
+| `M204` / `M205` Beschleunigung, Ruck | nein | nein | Beschleunigung **über den Dateikopf**, je Merkmal | durchgereicht | ja (`M215` Ruck bei S8 / Factor 4+) | ja |
+| `M900` Pressure Advance | nein | nein | nein | nein | `M214` nur bei S8 / Factor 4+ | ja |
+| `M593` Input Shaping | nein | nein | nein | nein | nein | nein |
+| `G2` / `G3` Kreisbögen | nein | **Export verweigert**² | **Export verweigert**² | durchgereicht | ja | ja |
 
-| Schlüssel | unser Wert | MakerBot | Herkunft |
-|---|---|---|---|
-| `layer_height` | 0,20 | **0,204** | `layerHeight` |
-| `bottom_shell_layers` | 3 | **4** | `floorThickness` 0,804 ÷ 0,204 |
-| `top_shell_layers` | 5 | **4** | `roofThickness` 0,804 ÷ 0,204 |
-| `support_threshold_angle` | 30 | **68** | `supportAngle` |
+**„Einmal je Datei" heißt:** Bett- und Kammertemperatur stehen als ein einziger Wert im
+Kopf der `.makerbot`-Datei. Ein Betttemperatur-Turm ist bei Birdwing und Method deshalb
+unmöglich; die Betttemperatur mit mehreren Drucken kalibrieren.
 
-Die Lagenhöhe geht direkt in den Volumenstrom je Millimeter ein. 0,20 gegen
-0,204 sind **2 %** — dieselbe Größenordnung wie die Auflösung einer
-Flusskalibrierung. Wer zuerst kalibriert und danach die Lagenhöhe korrigiert,
-kalibriert ein zweites Mal.
+¹ Nur, wenn das Filamentprofil die Kammerheizung einschaltet.
+² Bogenanpassung aus lassen, wie in den mitgelieferten MakerBot-Profilen; der Export
+bricht mit einer Fehlermeldung ab, statt die Bögen still wegzulassen.
 
----
+**„Durchgereicht" heißt:** bei der Sketch-Reihe geht der erzeugte G-Code unverändert in
+die `.makerbot`-Datei, bis auf die Verschiebung des Nullpunkts in die Bettmitte, und
+allein die Firmware des Druckers entscheidet, was sie damit macht. Am Gerät nicht geprüft.
 
-## 2. Die vier Ausgabewege und was sie durchlassen
+**Legacy-Lüfter:** Sailfish kennt keine Lüfterdrehzahl. Jeder Wert über null schaltet den
+Lüfter voll ein.
 
-Ein Kalibrierverfahren funktioniert genau dann, wenn der Befehl, auf dem es
-beruht, bis zum Drucker durchkommt. Das hängt nicht am Modell, sondern am
-Ausgabeweg.
-
-| Befehl | Legacy → `.x3g` | Birdwing / Lava → `.makerbot` | Sketch → `.makerbot` | UltiMaker → `.gcode` / `.ufp` |
-|---|---|---|---|---|
-| `M104` / `M109` Düsentemperatur | **ja** | **ja** → `set_toolhead_temperature` | durchgereicht | ja |
-| `M106` / `M107` Bauteillüfter | **ja** | **ja** → `toggle_fan` / `fan_duty` | durchgereicht | ja |
-| `M140` / `M190` Betttemperatur | **ja** | **nein** — nur einmalig aus `meta.json` | durchgereicht | ja |
-| `M141` / `M191` Kammer | nein | **nein** — nur einmalig aus `meta.json` | durchgereicht | — |
-| `M221` Flussfaktor | **ja** | **nein** | durchgereicht | ja |
-| `M204` / `M205` Beschleunigung, Jerk | **nein** | **nein** | durchgereicht | ja |
-| `M900` Pressure Advance | **nein** | **nein** | ungeprüft | ungeprüft |
-| `M593` Input Shaping | **nein** | **nein** | ungeprüft | nein |
-| `G2` / `G3` Kreisbögen | **nein** | **ja** | durchgereicht | ja |
-
-**Belege.** Der Werkzeugwegkonverter wertet in `MakerBotToolpath.cpp` genau
-diese Befehle aus: `G0 G1 G2 G3 G28 G90 G91 G92 M82 M83 M104 M106 M107 M109`.
-Alles andere fällt aus der Auswertung, ohne Fehlermeldung. Bett- und
-Kammertemperatur werden in `MakerBotExport.cpp` als **einzelner Wert** nach
-`meta.json` und in den `gaggle`-Block geschrieben — ein Temperaturturm für das
-Bett ist damit ausgeschlossen. Die GPX-Liste stammt aus
-`GPX_BEFEHLSMATRIX_und_plan_legacy.md`. Für Sketch reicht
-`MakerBotExport.cpp` den erzeugten G-Code unverändert als `print.gcode` durch;
-was ankommt, entscheidet allein die Firmware des Geräts.
+**UltiMaker 2, 2+, 2 Go, 2 Extended und 2 Extended+ (UltiGCode-`.gcode`):** wie bei Cura
+enthält die Datei keine Temperaturbefehle; der Drucker heizt nach dem Material, das in
+seinem eigenen Menü eingestellt ist. Die Retraktion macht die Firmware (`G10` / `G11`),
+Länge und Geschwindigkeit stehen im Drucker, und die Extrusion wird in mm³ geschrieben.
+Auf diesen fünf Geräten haben OrcaSlicers **Temperaturturm und Retraktionstest deshalb
+keine Wirkung**: Temperatur und Retraktion zwischen den Drucken am Drucker ändern
+(Materialeinstellungen oder *TUNE* während des Drucks). Flussrate und maximaler
+Volumenstrom wirken wie überall. 2+ Connect und 3 / 3 Extended bekommen `.ufp` und sind
+nicht betroffen.
 
 ---
 
-## 3. Welche Maschine gehört zu welcher Klasse
+## 3. Was wo kalibrierbar ist
 
-### MakerBot (19 Modelle)
-
-| Klasse | Ausgabe | Modelle |
-|---|---|---|
-| **Legacy** | `.x3g` über GPX | Cupcake CNC · Thing-O-Matic ABP · Thing-O-Matic Acrylic · Replicator Original · Replicator Original Dual · Replicator 2 · Replicator 2X |
-| **Birdwing** | `.makerbot` mit `print.jsontoolpath` | Replicator 5th Gen · Replicator Mini · Replicator Mini+ · Replicator+ · Replicator Z18 |
-| **Lava** | `.makerbot` mit `print.jsontoolpath` | Method · Method X · Method X Carbon Fiber · Method XL |
-| **Sketch** | `.makerbot` mit `print.gcode` | Sketch · Sketch Large · Sketch Sprint |
-
-### UltiMaker (19 Modelle)
-
-| Klasse | Ausgabe | Modelle |
-|---|---|---|
-| **Lava** | `.makerbot` | Method · Method X · Method X Carbon Fiber · Method XL |
-| **S-Serie** | `.ufp` / `.gcode` | S3 · S5 · S7 · S8 |
-| **Factor** | `.ufp` / `.gcode` | Factor 4 |
-| **Classic** | `.gcode` | Original · Original+ · 2 · 2 Go · 2+ · 2+ Connect · 2 Extended · 2 Extended+ · 3 · 3 Extended |
-
-Prüfen lässt sich die Zuordnung mit:
-
-```bash
-cd ~/Orca_Dev/resources/profiles && ls MakerBot/machine UltiMaker/machine
-```
-
----
-
-## 4. Was auf welcher Klasse kalibrierbar ist
-
-| Kalibrierung | Legacy | Birdwing | Lava | Sketch | UltiMaker |
+| Kalibrierung | Legacy | Birdwing | Method | Sketch⁵ | UltiMaker⁶ |
 |---|---|---|---|---|---|
-| Erste Lage / Z-Versatz | ja | ja | ja | ja | ja |
+| Erste Lage / Z-Offset | ja | ja | ja | ja | ja |
 | **Düsentemperatur (Turm)** | **ja** | **ja** | **ja** | **ja** | **ja** |
-| **Flussrate Durchgang 1 + 2** | **ja** | **ja** | **ja** | **ja** | **ja** |
+| **Flussrate, Durchgang 1 + 2** | **ja** | **ja** | **ja** | **ja** | **ja** |
 | **Retraktion** | **ja** | **ja** | **ja** | **ja** | **ja** |
-| **Max. Volumenstrom** | **ja** | **ja** | **ja** | **ja** | **ja** |
+| **Maximaler Volumenstrom** | **ja** | **ja** | **ja** | **ja** | **ja** |
 | Toleranz / Maßhaltigkeit | ja | ja | ja | ja | ja |
-| Kühlung / Überhang | ja | ja | eingeschränkt¹ | ja | ja |
-| Betttemperatur (Turm) | ja | **nein**² | **nein**² | ja | ja |
-| Pressure Advance | **nein**³ | **nein** | **nein** | ungeprüft | ungeprüft |
-| Input Shaping | **nein** | **nein** | **nein** | **nein** | **nein** |
-| Cornering / Jerk | **nein** | **nein** | **nein** | durchgereicht | ja |
+| Kühlung / Überhang | ja¹ | ja | eingeschränkt² | ja | ja |
+| Betttemperatur (Turm) | ja | nein³ | nein³ | ungeprüft | ja |
+| Pressure Advance | nein⁴ | nein | nein | nein | S8, Factor 4+ (`M214`); Original / Original+ `M900`, ungeprüft |
+| Input Shaping | nein | nein | nein | nein | nein |
+| Cornering / Ruck | nein | nein | nein | ungeprüft | ungeprüft |
 
-¹ Bei ABS und ASA führt MakerBot über die gesamte Method-Reihe `fanSpeed 0,0` —
-der Bauteillüfter läuft nicht. Eine Kühlungskalibrierung ist dort
-gegenstandslos.
-² Betttemperatur steht einmalig in `meta.json`, sie lässt sich innerhalb eines
-Drucks nicht ändern. Man kalibriert sie mit mehreren Drucken.
-³ Ersatz über `JKN_ADVANCE_K` im EEPROM, siehe § 0.
+¹ Nur an/aus, siehe oben. Mehrere Legacy-Geräte wurden ohne Bauteillüfter ausgeliefert.
+² Für ABS und ASA lässt MakerBot den Bauteillüfter auf der ganzen Method-Reihe auf null;
+die beheizte Kammer übernimmt das. Eine Kühlkalibrierung ist dort sinnlos.
+³ Einmal je Datei, siehe Abschnitt 2.
+⁴ Ersatz über `JKN_ADVANCE_K` im EEPROM, siehe Abschnitt 1.
+⁵ Mit diesem Build wurde auf der Sketch-Reihe nicht gedruckt; „ja" heißt, dass die
+Befehle geschrieben werden, die diese Kalibrierungen brauchen, nicht, dass das Ergebnis
+geprüft ist.
+⁶ Bei UltiMaker 2, 2+, 2 Go, 2 Extended und 2 Extended+ werden Temperatur und Retraktion
+am Drucker eingestellt, nicht mit diesen Kalibrierungen; siehe Abschnitt 2.
 
-**Der wichtigste Satz dieser Tabelle:** Die fünf fett gesetzten Verfahren
-funktionieren auf **allen** Klassen. Sie sind rein slicerseitig — sie ändern
-Geometrie, Flussfaktor oder Temperatur, und alle drei kommen überall durch.
+**Der wichtigste Punkt dieser Tabelle:** die fünf fett gesetzten Kalibrierungen wirken auf
+**jeder** Klasse. Sie ändern nur Geometrie, die beim Slicen berechneten Extrusionsmengen
+oder die Düsentemperatur, und all das erreicht jede Klasse. Die eine Ausnahme ist die
+UltiMaker-2-Familie, bei der Temperatur und Retraktion aus dem Drucker kommen (Fußnote ⁶).
 
 ---
 
-## 5. Reihenfolge
+## 4. Reihenfolge
 
-Die Reihenfolge ist nicht beliebig. Jeder Schritt setzt voraus, dass die
-darüberliegenden stehen.
+Die Reihenfolge zählt. Jeder Schritt setzt die darüber voraus.
 
-| | Schritt | Warum an dieser Stelle |
+| | Schritt | Warum hier |
 |---|---|---|
-| **1** | Erste Lage und Z-Versatz | Maschinensache, kein Filament. Eine schiefe erste Lage verfälscht jede folgende Messung |
-| **2** | **Düsentemperatur** | bestimmt Viskosität. Fluss, Retraktion und Volumenstrom hängen alle davon ab |
-| **3** | **Flussrate, Durchgang 1** | grobe Annäherung, ±5 % |
-| **4** | **Flussrate, Durchgang 2** | Feinabgleich, ±1 % |
-| **5** | **Retraktion** | wirkt erst sinnvoll, wenn Temperatur und Fluss stehen — beide verändern das Fadenziehen |
-| **6** | **Maximaler Volumenstrom** | begrenzt die Geschwindigkeit. Erfordert die endgültige Temperatur |
-| 7 | Kühlung und Überhang | materialabhängig, siehe § 7 |
-| 8 | Toleranztest | Abschlusskontrolle, keine eigene Einstellung |
+| **1** | Erste Lage und Z-Offset | Eine Frage der Maschine, nicht des Filaments. Eine schlechte erste Lage verfälscht jede spätere Messung. |
+| **2** | **Düsentemperatur** | Legt die Viskosität fest. Fluss, Retraktion und Volumenstrom hängen davon ab. |
+| **3** | **Flussrate, Durchgang 1** | Grobe Einstellung. |
+| **4** | **Flussrate, Durchgang 2** | Feine Einstellung. |
+| **5** | **Retraktion** | Erst sinnvoll, wenn Temperatur und Fluss stehen; beide ändern das Fädenziehen. |
+| **6** | **Maximaler Volumenstrom** | Begrenzt die Geschwindigkeit. Braucht die endgültige Temperatur. |
+| 7 | Kühlung und Überhänge | Materialabhängig, siehe Abschnitt 6. |
+| 8 | Toleranztest | Abschlussprüfung, ohne eigene Einstellung. OrcaSlicer 2.5 hat keinen Toleranztest im Kalibrierungsmenü; ein Testobjekt nach Wahl drucken. |
 
-**Ein Schritt je Druck.** Wer Temperatur und Fluss zusammen ändert, weiß bei
-einer Verbesserung nicht, welcher der beiden es war.
+**Eine Änderung je Druck.** Wer Temperatur und Fluss zugleich ändert und der Druck wird
+besser, weiß nicht, welche der beiden es war.
 
 ---
 
-## 6. Die sechs Schritte im Einzelnen
+## 5. Die Schritte im Einzelnen
 
-### Schritt 1 — Erste Lage und Z-Versatz
+### Schritt 1 — Erste Lage und Z-Offset
 
-Kein Orca-Verfahren, sondern Maschinenarbeit. Auf Birdwing und Lava über das
-Gerätemenü, auf Legacy über den EEPROM-Wert oder die Z-Endschalterschraube.
+**Menü:** Kalibrierung → Z-Offset.
 
-**Ziel:** eine erste Lage, deren Bahnen sich berühren, ohne dass Material
-seitlich herausquillt.
+Der Test druckt Felder für die erste Lage in verschiedenen vorgegebenen Höhen
+(voreingestellt 0,08 bis 0,32 mm in Schritten von 0,04 mm), jedes mit einem
+aufgedruckten Fähnchen, das seine Höhe zeigt. Das Feld mit der saubersten ersten Lage
+wählen und den Z-Offset des Druckers so ändern, wie der Dialog es sagt: um die Höhe des
+Feldes minus die Höhe der ersten Lage im Prozessprofil.
+
+**Wo der Offset eingestellt wird:**
+
+- **Birdwing:** im Geräte-Tab unter *Globale Z-Offset-Kalibrierung* oder im Menü des
+  Druckers. Der Tab nennt das Vorzeichen neben dem Feld. Ein zu großer Wert bringt die
+  Düse zu nah an die Platte und kann Druckplatte oder Düse beschädigen; in kleinen
+  Schritten ändern.
+- **Method-Reihe:** im Menü des Druckers.
+- **Legacy-Reihe:** über den EEPROM-Wert oder die Schraube am Z-Endschalter.
+- **UltiMaker:** über das Nivellierverfahren des Druckers.
+
+**Ziel:** eine erste Lage, deren Bahnen sich berühren, ohne dass seitlich Material
+herausquillt.
 
 ### Schritt 2 — Düsentemperatur
 
-**Verfahren:** Kalibrierung → Temperaturturm.
+**Menü:** Kalibrierung → Temperatur.
 
-Orca schreibt `M104` an den Lagenwechseln. Auf Birdwing und Lava wird daraus
-`set_toolhead_temperature` im Werkzeugweg — belegt gemessen.
+OrcaSlicer schreibt den Temperaturwechsel an jedem Abschnitt. Bei Birdwing und Method wird
+daraus ein Temperaturbefehl im Werkzeugweg; das wurde an gesliceten Dateien gemessen.
 
-**Bereich:** PLA 190–230 · PETG 220–260 · ABS/ASA 230–270 · Nylon 240–280.
-Schrittweite 5 °C.
+**Startbereiche:** PLA 190–230 °C · PETG 220–260 °C · ABS/ASA 230–270 °C ·
+Nylon 240–280 °C, in Schritten von 5 °C.
 
-**Bewertung:** niedrigste Temperatur, bei der die Schichten noch fest
-verbunden sind und keine Fäden entstehen.
+**Beurteilen:** die niedrigste Temperatur, bei der die Lagen noch fest verbunden sind und
+sich keine Fäden bilden.
 
-**Landet in:** `nozzle_temperature`, `nozzle_temperature_initial_layer`
-(erste Lage üblicherweise 5 °C höher).
+**Das Ergebnis gehört:** ins Filamentprofil, `nozzle_temperature` und
+`nozzle_temperature_initial_layer` (die erste Lage meist 5 °C höher).
 
-**Fallstrick Z18 und Method:** beheizter Bauraum. Der Turm misst dort die
-Kombination aus Düse und Kammer. Die Kammertemperatur muss zwischen den
-Versuchen gleich bleiben, sonst ist der Turm nicht vergleichbar.
+**Vorsicht beim Z18 und der Method-Reihe:** die Baukammer ist beheizt. Der Turm misst Düse
+und Kammer zusammen; die Kammertemperatur zwischen den Versuchen gleich lassen, sonst sind
+die Türme nicht vergleichbar.
 
 ### Schritt 3 und 4 — Flussrate
 
-**Verfahren:** Kalibrierung → Flussrate → Durchgang 1, danach Durchgang 2.
+**Menü:** Kalibrierung → Flussverhältnis, erst *Durchgang 1 (Grob)*, dann *Durchgang 2 (Fein)*.
 
-Rein slicerseitig: Orca schneidet dieselbe Geometrie mehrfach mit
-unterschiedlichem `filament_flow_ratio`. Es wird kein einziger Sonderbefehl
-erzeugt — deshalb funktioniert das Verfahren auf jeder Klasse.
+Das geschieht ganz im Slicer: OrcaSlicer sliced dieselbe Geometrie mehrmals mit anderem
+`filament_flow_ratio`. Es wird kein besonderer Befehl geschrieben, deshalb wirkt es auf
+jeder Klasse.
 
-**Bewertung:** die Fläche, die am gleichmäßigsten aussieht, ohne Rillen
-zwischen den Bahnen und ohne aufgeworfene Kanten.
+**Beurteilen:** das Feld, das am gleichmäßigsten aussieht, ohne Lücken zwischen den Bahnen
+und ohne aufgeworfene Ränder.
 
-**Landet in:** `filament_flow_ratio`.
+**Das Ergebnis gehört:** in `filament_flow_ratio` im Filamentprofil.
 
-**Fallstrick MakerBot:** MakerBot Print rechnet die Materialmenge mit einem
-Filamentdurchmesser von **1,77 mm**, unsere Profile mit 1,75. Das sind 2,3 %
-Querschnittsunterschied. Wer unseren Fluss gegen eine Angabe aus MakerBot
-Print hält, muss diesen Faktor herausrechnen — der Unterschied ist kein
-Fehler.
+**UltiMaker 2, 3 und S-Serie arbeiten mit 2,85-mm-Filament.** OrcaSlicers eigene
+Bibliotheksfilamente sind alle 1,75 mm und bleiben wählbar; auf einem 2,85-mm-Gerät
+extrudieren sie etwa das 2,65-fache der gewollten Menge. Orca warnt, wenn ein verwendetes
+Filament nicht zum Durchmesser des Druckers passt; vor dem Start eines der
+2,85-mm-Filamentprofile dieses Forks wählen.
+
+**Vergleich mit MakerBot Print:** MakerBot Print rechnet das Material mit 1,77 mm
+Filamentdurchmesser, die Profile dieses Forks mit 1,75 mm, etwa 2,3 % im Querschnitt (das
+gilt nicht für die Sketch-Reihe, die MakerBot Print anders sliced). MakerBot sliced die
+Standardlage des Z18 außerdem mit 0,204 mm, dieser Fork mit 0,20 mm. Beide Unterschiede
+sind erwartet; vor einem Vergleich der Flusswerte herausrechnen.
 
 ### Schritt 5 — Retraktion
 
-**Verfahren:** Kalibrierung → Retraktionstest.
+**Menü:** Kalibrierung → Rückzug.
 
-**Landet in:** In Orca gehört die Retraktion zum **Maschinenprofil**
-(`retraction_length`, `retract_restart_extra`). Für eine
-**filamentabhängige** Einstellung ist der Weg über das Filamentprofil zu
-gehen:
+**Das Ergebnis gehört:** die Retraktion ist in OrcaSlicer Teil des **Druckerprofils**. Für
+einen Wert, der zu einem Filament gehört, die Überschreibungen im **Filamentprofil**
+nutzen:
 
 ```
 filament_retraction_length
@@ -231,104 +208,86 @@ filament_retraction_speed
 filament_retract_restart_extra
 ```
 
-Sonst überschreibt der nächste Filamentwechsel die mühsam gefundenen Werte
-nicht — er lässt sie einfach stehen, obwohl sie nicht mehr passen.
+Sonst behält der nächste Filamentwechsel die Werte, die für das vorige Material gefunden
+wurden.
 
-**Fallstrick Smart Extruder:** Birdwing und Lava führen im Extruder eine
-eigene Steuerung. Sehr große Retraktionswerte werden dort nicht sauber
-umgesetzt. Ausgangspunkt 0,5 bis 1,5 mm, nicht mehr.
+**Method-Reihe:** ihre Filamentprofile tragen schon eine Retraktionslänge je Material,
+nach Cura. Ein nur im Druckerprofil eingetragenes Ergebnis wird davon überschrieben; im
+Filamentprofil eintragen.
+
+**Smart Extruder (Birdwing, Method):** sie haben eine eigene Steuerung, und sehr lange
+Retraktionen werden nicht sauber ausgeführt. Klein anfangen und in kleinen Schritten
+steigern.
 
 ### Schritt 6 — Maximaler Volumenstrom
 
-**Verfahren:** Kalibrierung → Erweitert → Max. Volumenstrom.
+**Menü:** Kalibrierung → Maximale Durchflussrate.
 
-**Landet in:** `filament_max_volumetric_speed`.
+**Das Ergebnis gehört:** in `filament_max_volumetric_speed`.
 
-**Warum er wichtig ist:** Er ist die einzige Bremse, die auf allen Klassen
-zuverlässig wirkt. Beschleunigung und Jerk werden verworfen (§ 2) — der
-Volumenstrom nicht, weil Orca ihn beim Schneiden in die Vorschübe einrechnet.
+**Warum das hier zählt:** es ist die eine Geschwindigkeitsgrenze, die auf jeder Klasse
+wirkt, weil OrcaSlicer sie beim Slicen in die Vorschübe einrechnet. Beschleunigung und Ruck
+fallen auf den Wegen Legacy und Birdwing weg und erreichen die Method nur als feste Werte
+je Datei (Abschnitt 2); die Volumengrenze ist davon nicht betroffen.
 
-**Fallstrick Legacy mit Werksfirmware:** Dort ist bereits die reine
-Bahngeschwindigkeit auf ≤ 50 mm/s begrenzt, weil `ACCELERATION_ACTIVE` in
-Firmware 5.2 nicht existiert. Der Volumenstrom wird in diesem Fall selten der
+**Legacy mit Werksfirmware:** hier ist schon die reine Druckgeschwindigkeit begrenzt, weil
+die Werksfirmware keine Beschleunigungssteuerung hat. Der Volumenstrom wird selten der
 begrenzende Wert sein.
 
 ---
 
-## 7. Kühlung und Überhang — nur wo es Sinn hat
+## 6. Kühlung und Überhänge — nur wo es Sinn hat
 
-MakerBots eigene Zuordnung, aus dem echten Z18-PLA-Profil:
+MakerBots eigenes Z18-PLA-Profil fährt die Außenwand mit viel mehr Lüfter als den Rest des
+Teils und die erste Lage mit vollem Lüfter. Für PLA und Silk-PLA auf dem Replicator Z18
+bildet dieser Fork das mit einer niedrigeren Mindestlüfterdrehzahl und einer höheren
+Überhang-Lüfterdrehzahl ab, die an jedem Überhang greift. Bei der Legacy-Reihe ist der
+Lüfter für ABS aus.
 
-| Rolle | Vorschub | Lüfter |
-|---|---|---|
-| `outlines` (Außenwand) | 40 | **0,95** |
-| `insets` | 90 | 0,50 |
-| `solid`, `sparse`, `roof`, `floor` | 110 | 0,50 |
-| `bridges` | 40 | 0,50 |
-| erste Lage | 30 | 1,00 |
+**Kühlung für ABS und ASA auf der Method-Reihe nicht kalibrieren.** MakerBot lässt den
+Bauteillüfter dort auf null; die beheizte Kammer übernimmt das.
 
-In Orca bilden wir das mit `overhang_fan_threshold: 0%`,
-`overhang_fan_speed: 95` und `fan_min_speed: 50` ab.
-
-**Nicht kalibrieren bei ABS und ASA auf der Method-Reihe.** Dort führt
-MakerBot durchgehend `fanSpeed 0,0` — der Bauteillüfter läuft nicht, und der
-beheizte Bauraum erledigt die Aufgabe.
-
-**Silk-Filamente sind ein eigener Fall.** Gemessen am selben Prüfkörper,
-derselben Maschine und demselben Profil: mit Silk-PLA brechen Kanten an
-Überhängen weg, mit normalem PLA nicht. Silk-Blends brauchen eigene
-Filamentprofile mit niedrigerer Überhanggeschwindigkeit und mehr Kühlung —
-das ist kein Fehler der Maschine und keiner des Profils.
+**Silk-Filamente sind ein Fall für sich.** Am selben Testobjekt, auf derselben Maschine und
+mit demselben Profil verlor Silk-PLA an Überhängen Kanten, wo normales PLA das nicht tat.
+Silk-Mischungen brauchen eigene Filamentprofile mit langsameren Überhängen und mehr
+Kühlung. Das ist weder ein Maschinen- noch ein Profilfehler.
 
 ---
 
-## 8. Protokollvorlage
+## 7. Protokollvorlage
 
 ```
-Filament ........................  Hersteller, Typ, Farbe, Charge
-Drucker .........................  Modell, Klasse, Firmwareversion
-Düse ............................  Durchmesser, Typ (Smart Extruder / 1XA / …)
-Ausgangsprofil ..................  Name
+Filament ...............  Hersteller, Typ, Farbe, Charge
+Drucker ................  Modell, Klasse, Firmwareversion
+Düse ...................  Durchmesser, Typ (Smart Extruder / 1XA / Print Core ...)
+Startprofil ............  Name
 
-1  Erste Lage        Z-Versatz ............  erledigt am ....
-2  Düsentemperatur   Turm .... bis ....     gewählt ....  °C
-3  Fluss Durchgang 1 gewählt ....          
-4  Fluss Durchgang 2 gewählt ....           -> filament_flow_ratio ....
-5  Retraktion        Länge .... mm  Tempo .... mm/s
-6  Volumenstrom      .... mm³/s              -> filament_max_volumetric_speed
-7  Kühlung           fan_min .... / overhang .... 
-8  Toleranztest      Abweichung X .... Y .... Z ....
+1  Erste Lage         Z-Offset ..............  erledigt am ....
+2  Düsentemperatur-Turm .... bis ....         gewählt .... °C
+3  Fluss, Durchgang 1 gewählt ....
+4  Fluss, Durchgang 2 gewählt ....             -> filament_flow_ratio ....
+5  Retraktion         Länge .... mm  Geschw. .... mm/s
+6  Volumenstrom       .... mm³/s               -> filament_max_volumetric_speed
+7  Kühlung            Lüfter min .... / Überhang ....
+8  Toleranztest       Abweichung X .... Y .... Z ....
 ```
+
+Bitte an ein Issue anhängen, wenn kalibrierte Werte gemeldet werden. An echten Maschinen
+gemessene Werte fehlen den mitgelieferten Filamentprofilen am meisten.
 
 ---
 
-## 9. Prüfbefehle
+## 8. Was diese Anleitung nicht behauptet
 
-```bash
-# Welche Befehle wertet der Werkzeugwegkonverter aus?
-grep -o 'cmd == "[A-Z0-9]*"' ~/Orca_Dev/src/libslic3r/Format/MakerBotToolpath.cpp | sort -u
+Für die Legacy-Reihe, Birdwing und die Method-Reihe stammt jede Aussage darüber, welche
+Befehle durchkommen, aus dem Quelltext des Forks und aus der Befehlsliste von GPX.
 
-# Wird Bett- oder Kammertemperatur je Lage geschrieben?
-grep -n "platform_temperature\|chamber_temperature" ~/Orca_Dev/src/libslic3r/Format/MakerBotExport.cpp
+Für die **Sketch-Reihe** und die **UltiMaker**-Geräte schreibt der Fork nur die Befehle,
+die der Dialekt kennt (`M214` und `M215` bei S8 und Factor 4+, kein `M900` bei den übrigen
+UltiMaker-Geräten außer Original / Original+, keine bei der Sketch-Reihe). Ob die Firmware
+darauf reagiert, ist für diese Modelle am Gerät nicht geprüft. Bevor man sich dort auf
+Pressure Advance oder Cornering verlässt, die erzeugte Datei nach `M900`, `M214`, `M204`,
+`M205` oder `M215` durchsuchen und den Drucker beobachten.
 
-# Welche Maschinenklassen liegen im Repo?
-ls ~/Orca_Dev/resources/profiles/MakerBot/machine ~/Orca_Dev/resources/profiles/UltiMaker/machine
-
-# Sailfish oder Werksfirmware? (Legacy, vor der Profilwahl)
-#   eeprom_2x_lesen.gcode an den Drucker senden; Variante 0x80 = Sailfish
-```
-
----
-
-## 10. Was dieses Dokument bewusst nicht sagt
-
-Die Angaben zu **Sketch** und zu den **UltiMaker-Modellen** in § 2 sind mit
-„durchgereicht" beziehungsweise „ungeprüft" gekennzeichnet, weil für diese
-Wege kein Konverter im Fork steht, der die Befehle filtert — es entscheidet
-die Gerätefirmware, und die ist für diese Modelle noch nicht erfasst. Wer dort
-Pressure Advance oder Cornering ausprobiert, sollte den erzeugten G-Code
-vorher auf `M900` beziehungsweise `M204` durchsuchen und den Drucker
-beobachten.
-
-Für Legacy, Birdwing und Lava sind alle Angaben aus dem Quelltext des Forks
-und aus der GPX-Befehlsmatrix belegt.
+Gedruckt wurde während der Testbuilds nur auf dem Replicator Z18 und dem Replicator 2X.
+Kein UltiMaker-Gerät, keine Method und keine Sketch stand zur Verfügung.
