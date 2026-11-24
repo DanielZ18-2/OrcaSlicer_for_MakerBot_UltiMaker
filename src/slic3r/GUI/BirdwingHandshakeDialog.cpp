@@ -21,7 +21,7 @@ namespace GUI {
 BirdwingHandshakeDialog::BirdwingHandshakeDialog(wxWindow* parent,
                                                  const MakerbotLink& link)
     : wxDialog(parent, wxID_ANY,
-               _L("MakerBot Birdwing - Authorize Connection"),
+               _L("MakerBot - Authorize Connection"),
                wxDefaultPosition, wxSize(480, 380),
                wxDEFAULT_DIALOG_STYLE | wxSTAY_ON_TOP)
     , m_link(link)
@@ -44,8 +44,9 @@ BirdwingHandshakeDialog::BirdwingHandshakeDialog(wxWindow* parent,
 
     // -- Status + Countdown ----------------------------------------------------
     m_status = new wxStaticText(this, wxID_ANY,
-        _L("Please press the controller wheel on your MakerBot printer\n"
-           "to authorize the connection with Orca Slicer."),
+        _L("Please confirm the connection on your MakerBot printer:\n"
+           "press the controller wheel (Birdwing printers such as the Replicator+ or Z18)\n"
+           "or confirm on the touchscreen (Method, Method X)."),
         wxDefaultPosition, wxDefaultSize, wxALIGN_CENTRE_HORIZONTAL);
     m_status->SetFont(m_status->GetFont().MakeLarger());
     m_status->Wrap(440);
@@ -126,7 +127,7 @@ void BirdwingHandshakeDialog::on_timer(wxTimerEvent&)
     if (m_seconds_left <= 0) {
         stop_auth();
         m_status->SetLabel(_L("Timeout - the printer did not respond.\n"
-                              "Please try again and press the controller wheel within 120 seconds."));
+                              "Please try again and confirm on the printer within 120 seconds."));
         m_status->SetForegroundColour(wxColour(220, 60, 60));
         m_status->Refresh();
     }
