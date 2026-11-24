@@ -100,7 +100,7 @@ struct KaitenUsbDeviceInfo
     int           interface_class { -1 };
     unsigned char ep_in  { 0 };     // bEndpointAddress, direction bit set
     unsigned char ep_out { 0 };
-    int           max_packet_out { 512 };
+    int           max_packet_out { 0 }; // wMaxPacketSize of bulk OUT, 0 = unknown (64 is assumed)
     std::string   kernel_driver;    // Linux: bound kernel driver ("usblp", "" when none);
                                     // Windows: driver service ("winusb", "usbprint")
     bool          accessible { false }; // this user may open the node read/write

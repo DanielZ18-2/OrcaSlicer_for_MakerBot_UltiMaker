@@ -294,7 +294,7 @@ struct InterfaceInfo
     int           cls { -1 };
     unsigned char ep_in { 0 };
     unsigned char ep_out { 0 };
-    int           max_packet_out { 512 };
+    int           max_packet_out { 0 }; // 0: sysfs gave no wMaxPacketSize
     std::string   driver;
 };
 

@@ -591,9 +591,28 @@ TEST_CASE("Birdwing printers are found in sysfs", "[KaitenUsb]")
     put(sys / "1-6" / "idVendor", "046d");
     put(sys / "1-6" / "idProduct", "c52b");
     put(sys / "usb1" / "idVendor", "1d6b");
+    // a Mini+ at full speed (USB 1.1 hub): wMaxPacketSize 64, and a
+    // Replicator+ whose sysfs gives no wMaxPacketSize at all
+    for (const char* name : { "1-7", "1-8" }) {
+        const std::string n = name;
+        put(sys / n / "idVendor", "23c1");
+        put(sys / n / "idProduct", n == "1-7" ? "0008" : "000b");
+        put(sys / n / "busnum", "1");
+        put(sys / n / "devnum", n == "1-7" ? "10" : "11");
+        put(sys / (n + ":1.0") / "bInterfaceNumber", "00");
+        put(sys / (n + ":1.0") / "bInterfaceClass", "07");
+        put(sys / (n + ":1.0") / "ep_01" / "type", "Bulk");
+        put(sys / (n + ":1.0") / "ep_01" / "direction", "out");
+        put(sys / (n + ":1.0") / "ep_01" / "bEndpointAddress", "01");
+        if (n == "1-7")
+            put(sys / (n + ":1.0") / "ep_01" / "wMaxPacketSize", "0040");
+        put(sys / (n + ":1.0") / "ep_82" / "type", "Bulk");
+        put(sys / (n + ":1.0") / "ep_82" / "direction", "in");
+        put(sys / (n + ":1.0") / "ep_82" / "bEndpointAddress", "82");
+    }
 
     const auto found = kaiten_usb_enumerate(sys.string(), dev.string());
-    REQUIRE(found.size() == 1);
+    REQUIRE(found.size() == 3);
     const KaitenUsbDeviceInfo& d = found[0];
     CHECK(d.locator == "1-4");
     CHECK(d.pid == 0x0006);
@@ -608,6 +627,14 @@ TEST_CASE("Birdwing printers are found in sysfs", "[KaitenUsb]")
     CHECK(d.serial_tail == "0042");
     CHECK(d.usable());
     CHECK(d.accessible == (::access(d.node.c_str(), R_OK | W_OK) == 0));
+    CHECK(kaiten_usb_make_transport(d)->max_packet_out() == 512);
+    // the value really comes from sysfs, and "unknown" means 64
+    CHECK(found[1].locator == "1-7");
+    CHECK(found[1].max_packet_out == 64);
+    CHECK(kaiten_usb_make_transport(found[1])->max_packet_out() == 64);
+    CHECK(found[2].locator == "1-8");
+    CHECK(found[2].max_packet_out == 0);
+    CHECK(kaiten_usb_make_transport(found[2])->max_packet_out() == 64);
     bfs::remove_all(base);
 }
 #endif
