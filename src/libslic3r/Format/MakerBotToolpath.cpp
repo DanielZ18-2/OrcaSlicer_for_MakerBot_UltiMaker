@@ -664,25 +664,11 @@ std::string gcode_to_birdwing_jsontoolpath(
             const double prev_x = cur_x;
             const double prev_y = cur_y;
 
-            // ALWAYS update Z (even before in_print_area!)
-            if (has_z) {
-                // Layer-Wechsel: neues Z-Maximum erreicht (monoton steigend).
-                // Z-hops (up then down) are correctly ignored, because after the
-                // hop the Z falls back to the previous level.
-                // FIX: no fragile tolerance check anymore - only Z > last Z-max.
-                if (in_print_area && nz > layer_z_lower + 1e-5) {
-                    ++layer_idx;
-                    const double thickness = nz - layer_z_lower;
-                    const double width = (layer_w > 1e-5) ? layer_w : 0.4; // Fallback
-                    emit_layer_comments(commands, layer_idx,
-                        nz,           // upper = new Z
-                        layer_z_lower,// lower = vorheriges Z-Maximum
-                        thickness,
-                        width);
-                    layer_z_lower = nz;
-                }
+            // ALWAYS update Z (even before in_print_area!). The layer change
+            // is not decided here but at the first move that extrudes on the
+            // new height (see "Layer change" below): a Z hop also raises Z.
+            if (has_z)
                 cur_z = nz;
-            }
 
             // update position and E state
             cur_x = nx; cur_y = ny; cur_e = ne;
@@ -926,6 +912,26 @@ std::string gcode_to_birdwing_jsontoolpath(
             // Retract has a negative a_val (e_raw) - must NOT be clipped!
             // For everything else: a should be >= 0.
             const double a_emit = (tag == "Retract") ? a_val : std::max(0.0, a_val);
+
+            // -- Layer change ----------------------------------------------------
+            // A layer starts with the first move that extrudes above the one
+            // before. Counting every new Z maximum, as this did, took a Z hop for
+            // a layer: with Orca's z_hop of 0.4 mm on 0.2 mm layers the first
+            // section read 0 -> 0.6 and every later one sat 0.4 mm too high
+            // (measured on a Z18 G-code from the profile check). It also left
+            // out the first layer, whose Z move comes before the first ;TYPE.
+            if (in_print_area && a_emit > 1e-9 && tag != "Retract" &&
+                tag != "Travel Move" && tag != "Leaky Travel Move" &&
+                nz > layer_z_lower + 1e-5) {
+                ++layer_idx;
+                emit_layer_comments(commands, layer_idx,
+                    nz,                  // upper = the new layer
+                    layer_z_lower,       // lower = the layer before
+                    nz - layer_z_lower,  // thickness
+                    (layer_w > 1e-5) ? layer_w : 0.4);
+                layer_z_lower = nz;
+            }
+
             commands.push_back(make_command("move",
                 move_params(json_x, json_y, nz, a_emit, cur_feedrate, active_tool),
                 {tag}));

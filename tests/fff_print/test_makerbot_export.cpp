@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include "libslic3r/Format/MakerBotExport.hpp"
+#include "libslic3r/Format/MakerBotToolpath.hpp"
 #include "libslic3r/GCodeReader.hpp"
 #include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Model.hpp"
@@ -327,4 +328,47 @@ TEST_CASE("A .makerbot archive packed in a locale with a decimal comma is the sa
         CHECK(in_comma_locale.at(name).size() == expected.size());
         CHECK(Test::common_prefix_length(expected, in_comma_locale.at(name)) == expected.size());
     }
+}
+
+// A Z hop raises Z above the layer and comes back down. The layer sections of
+// the toolpath must follow the layers, not the highest Z seen so far: with the
+// hop counted as a layer, the first section read 0 -> 0.6 and the next two
+// layers vanished.
+TEST_CASE("A Z hop does not count as a layer in the Birdwing toolpath", "[MakerBotExport]")
+{
+    ScopedTemporaryDir dir;
+    const std::string gcode_path = (dir.path() / "hop.gcode").string();
+    {
+        boost::nowide::ofstream out(gcode_path);
+        out << ";TYPE:Custom\nG90\nM83\nG1 Z.2 F600\n"
+               ";LAYER_CHANGE\n;Z:0.2\n;TYPE:Outer wall\n"
+               "G1 X100 Y100 F3000\nG1 X110 Y100 E.5 F1200\n"
+               "G1 E-.8 F1800\nG1 Z.6 F180\nG1 X120 Y110 F6000\nG1 Z.2 F180\n"
+               "G1 E.8 F1800\nG1 X130 Y110 E.5 F1200\n"
+               ";LAYER_CHANGE\n;Z:0.4\nG1 Z.4 F600\nG1 X140 Y110 E.5 F1200\n"
+               ";LAYER_CHANGE\n;Z:0.6\nG1 Z.6 F600\nG1 X150 Y110 E.5 F1200\n";
+    }
+    std::string error;
+    const std::string json = gcode_to_birdwing_jsontoolpath(gcode_path, BirdwingBuildVolume{}, 0.2, error);
+    REQUIRE(error.empty());
+    REQUIRE_FALSE(json.empty());
+
+    std::vector<std::string> comments;
+    for (const nlohmann::json &entry : nlohmann::json::parse(json)) {
+        const nlohmann::json &command = entry.at("command");
+        if (command.value("function", std::string()) == "comment")
+            comments.push_back(command.at("parameters").value("comment", std::string()));
+    }
+    std::vector<std::string> sections, uppers;
+    for (const std::string &c : comments) {
+        if (c.rfind("Layer Section", 0) == 0)
+            sections.push_back(c);
+        else if (c.rfind("Upper Position", 0) == 0)
+            uppers.push_back(c);
+    }
+    REQUIRE(sections.size() == 3);
+    REQUIRE(uppers.size() == 3);
+    CHECK(uppers[0] == "Upper Position  0.2");
+    CHECK(uppers[1] == "Upper Position  0.4");
+    CHECK(uppers[2] == "Upper Position  0.6");
 }
