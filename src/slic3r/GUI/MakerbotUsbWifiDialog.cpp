@@ -801,6 +801,7 @@ void MakerbotUsbWifiDialog::connect_selected()
             update_buttons();
         });
     });
+    kaiten_wipe(password); // the job holds its own copy
 }
 
 } // namespace GUI
