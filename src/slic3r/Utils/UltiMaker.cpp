@@ -80,8 +80,12 @@ bool UltiMaker::test(wxString &msg) const
         .on_complete([name, &res](std::string body, unsigned) {
             BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Got system variant: %2%") % name % body;
 
-			// Validate that response is correct ("UltiMaker 3", "UltiMaker 3 extended" or "UltiMaker S5")
-			res = (boost::starts_with(body, "\"Ultimaker 3") || body == "\"Ultimaker S5\"");
+			// MakerBot / UltiMaker Fork: every UltiMaker answers with its own
+			// variant as a JSON string. The API description lists "Ultimaker 3",
+			// "Ultimaker 3 extended" and "Ultimaker S5" only, and the old check let
+			// no S3, S7, S8 or Factor 4 pass. Cura tells the models apart by the
+			// BOM number in /api/v1/system, not by this name.
+			res = boost::icontains(body, "ultimaker");
         })
 #ifdef WIN32
         .ssl_revoke_best_effort(m_ssl_revoke_best_effort)
@@ -245,7 +249,10 @@ bool UltiMaker::generate_auth_creds(wxString &msg) const {
 	std::string user = "OrcaSlicer";
 	std::string user_key = "user";
 	std::string exclusionKey = "OrcaSlicer";
-	std::string exclusionKey_key = "OrcaSlicer";
+	// MakerBot / UltiMaker Fork: the API description names the field
+	// "exclusion_key". With it a new OrcaSlicer key replaces the previous
+	// one on the printer instead of adding another.
+	std::string exclusionKey_key = "exclusion_key";
     auto url = (boost::format("http://%1%/api/v1/auth/request") % host).str();
     auto http = Http::post(std::move(url));
 
@@ -577,19 +584,10 @@ UltiMaker::ConnectionType UltiMaker::connect(wxString &msg) const
 
 void UltiMaker::disconnect(ConnectionType connectionType) const
 {
-	// we don't need to disconnect from DSF or if it failed anyway
-	if (connectionType != ConnectionType::rrf) {
-		return;
-	}
-	auto url =  (boost::format("%1%rr_disconnect")
-			% get_base_url()).str();
-
-	auto http = Http::get(std::move(url));
-	http.on_error([&](std::string body, std::string error, unsigned status) {
-		// we don't care about it, if disconnect is not working UltiMaker will disconnect automatically after some time
-		BOOST_LOG_TRIVIAL(error) << boost::format("UltiMaker: Error disconnecting: %1%, HTTP %2%, body: `%3%`") % error % status % body;
-	})
-	.perform_sync();
+	// MakerBot / UltiMaker Fork: an UltiMaker keeps no session. What stood
+	// here was Duet's rr_disconnect, sent to ".../api/v1rr_disconnect", an
+	// address the printer does not know.
+	(void) connectionType;
 }
 
 
@@ -651,6 +649,16 @@ bool UltiMaker::start_print(wxString &msg, const std::string &filename, Connecti
 
 	bool res = false;
 	bool dsf = (connectionType == ConnectionType::dsf);
+
+	// MakerBot / UltiMaker Fork: POST /api/v1/print_job has started the job
+	// already; the UltiMaker API has no separate start command. The request
+	// below is Duet's M32 and went to ".../api/v1rr_gcode", so "Upload and
+	// print" reported an error after a successful upload.
+	if (!dsf) {
+		(void) msg;
+		BOOST_LOG_TRIVIAL(info) << "UltiMaker: the printer starts the job on upload, no start request sent for " << filename;
+		return true;
+	}
 
 	auto url = dsf
 		? (boost::format("%1%machine/code") % get_base_url()).str()

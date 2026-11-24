@@ -30,7 +30,9 @@ public:
 	std::string test_auth() const;
 
 	bool upload(PrintHostUpload upload_data, ProgressFn prorgess_fn, ErrorFn error_fn, InfoFn info_fn) const override;
-	bool has_auto_discovery() const override { return false; }
+	// MakerBot / UltiMaker Fork: true shows the Browse button, which opens
+	// the fork's discovery dialog (_ultimaker._tcp) for this host type.
+	bool has_auto_discovery() const override { return true; }
 	bool can_test() const override { return true; }
     PrintHostPostUploadActions get_post_upload_actions() const override { return PrintHostPostUploadAction::StartPrint; }
 	std::string get_host() const override { return host; }
