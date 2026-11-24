@@ -105,7 +105,7 @@ bool UltiMaker::test(wxString &msg) const
     const char* name = get_name();
 
     bool res = true;
-    auto url = (boost::format("http://%1%/api/v1/system/variant") % host).str();
+    auto url = get_base_url() + "/system/variant";
 
     BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Get system variant at: %2%") % name % url;
 
@@ -149,8 +149,8 @@ bool UltiMaker::test(wxString &msg) const
 	// updating to"). Nothing is installed from here.
 	m_firmware_note.clear();
 	if (res) {
-		const std::string running   = get_api_string((boost::format("http://%1%/api/v1/system/firmware") % host).str());
-		const std::string available = get_api_string((boost::format("http://%1%/api/v1/system/firmware/stable") % host).str());
+		const std::string running   = get_api_string(get_base_url() + "/system/firmware");
+		const std::string available = get_api_string(get_base_url() + "/system/firmware/stable");
 		BOOST_LOG_TRIVIAL(info) << boost::format("%1%: firmware %2%, stable %3%") % name % running % available;
 		if (!running.empty() && !available.empty() && firmware_is_older(running, available))
 			// TRN %1% is the firmware version on the printer, %2% the newer one it offers.
@@ -200,7 +200,7 @@ bool UltiMaker::is_authorized() const{
     const char* name = get_name();
 
     bool rtn = false;
-    auto url = (boost::format("http://%1%/api/v1/auth/verify") % host).str();
+    auto url = get_base_url() + "/auth/verify";
 
     auto http = Http::get(std::move(url));
     set_auth(http);
@@ -213,7 +213,8 @@ bool UltiMaker::is_authorized() const{
 
         })
         .on_complete([&](std::string body, unsigned) {
-            BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: url completed without error: %1%") % url;
+            // MakerBot / UltiMaker Fork: url was moved into the request above.
+            BOOST_LOG_TRIVIAL(debug) << "UltiMaker: auth/verify completed without error";
             BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Got credential verification: %2%") % name % body;
             BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: [auth] rtn=%2%") % name % rtn; // DEBUG
 
@@ -251,7 +252,7 @@ std::string UltiMaker::auth_status() const{
     const char* name = get_name();
 
 	std::string rtn = "ERROR: unknown value";
-    auto url = (boost::format("http://%1%/api/v1/auth/check/%2%") % host % m_api_username).str();
+    auto url = get_base_url() + "/auth/check/" + m_api_username;
 
     auto http = Http::get(std::move(url));
     set_auth(http);
@@ -260,7 +261,9 @@ std::string UltiMaker::auth_status() const{
 
         })
         .on_complete([&](std::string body, unsigned) {
-            BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: url completed without error: %1%") % url;
+            // MakerBot / UltiMaker Fork: the address holds the digest user, so it
+            // stays out of the log (and url was moved into the request above).
+            BOOST_LOG_TRIVIAL(debug) << "UltiMaker: auth/check/*** completed without error";
             BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Got credential verification: %2%") % name % body;
 
             try {
@@ -312,7 +315,7 @@ bool UltiMaker::generate_auth_creds(wxString &msg) const {
 	// "exclusion_key". With it a new OrcaSlicer key replaces the previous
 	// one on the printer instead of adding another.
 	std::string exclusionKey_key = "exclusion_key";
-    auto url = (boost::format("http://%1%/api/v1/auth/request") % host).str();
+    auto url = get_base_url() + "/auth/request";
     auto http = Http::post(std::move(url));
 
 	// Note: the body/form cannot be blank or OrcaSlicer's Http library crashes on perform_sync()
@@ -599,22 +602,18 @@ UltiMaker::ConnectionType UltiMaker::connect(wxString &msg) const
 	auto res = ConnectionType::error;
 	auto url = get_connect_url();
 
+	BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: Connecting to url %1%") % url;
+
 	auto http = Http::get(std::move(url));
 	set_auth(http);
 
-	BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: Connecting to url %1%") % url;
-
+	// MakerBot / UltiMaker Fork: a failed request is an error. Duet's code
+	// asked a second time without credentials and took an answer as Duet's
+	// DSF API; the upload then went with PUT to ".../machine/file/gcodes",
+	// which an UltiMaker does not have.
 	http.on_error([&](std::string body, std::string error, unsigned status) {
-			auto dsfUrl = get_connect_url();
-			auto dsfHttp = Http::get(std::move(dsfUrl));
-			dsfHttp.on_error([&](std::string body, std::string error, unsigned status) {
-					BOOST_LOG_TRIVIAL(error) << boost::format("UltiMaker: Error connecting: %1%, HTTP %2%, body: `%3%`") % error % status % body;
-					msg = format_error(body, error, status);
-				})
-				.on_complete([&](std::string body, unsigned) {
-					res = ConnectionType::dsf;
-				})
-				.perform_sync();
+			BOOST_LOG_TRIVIAL(error) << boost::format("UltiMaker: Error connecting: %1%, HTTP %2%, body: `%3%`") % error % status % body;
+			msg = format_error(body, error, status);
 		})
 		.on_complete([&](std::string body, unsigned) {
 			BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: Got: %1%") % body;
@@ -674,17 +673,18 @@ std::string UltiMaker::get_connect_url() const
 	return (boost::format("%1%/printer/status") % get_base_url()).str();
 }
 
+// MakerBot / UltiMaker Fork: every request goes through here. A host given
+// with "/" at the end lost "/api/v1" (Duet's base URL ended there), and the
+// requests that wrote "http://<host>/api/v1" themselves broke on a host
+// given with "http://".
 std::string UltiMaker::get_base_url() const
 {
-	if (host.find("http://") == 0 || host.find("https://") == 0) {
-		if (host.back() == '/') {
-			return host;
-		} else {
-			return (boost::format("%1%/api/v1") % host).str();
-		}
-	} else {
-		return (boost::format("http://%1%/api/v1") % host).str();
-	}
+	std::string base = host;
+	while (!base.empty() && base.back() == '/')
+		base.pop_back();
+	if (base.find("http://") != 0 && base.find("https://") != 0)
+		base = "http://" + base;
+	return base + "/api/v1";
 }
 
 std::string UltiMaker::timestamp_str() const
