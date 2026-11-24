@@ -81,8 +81,8 @@
 		"150",
 		"150"
 	],
-	"machine_start_gcode": "G28 ; Home all axes\nG1 Z15.0 F6000 ; Move the platform down 15mm\nG92 E0\nG1 F200 E3\nG92 E0",
-	"machine_end_gcode": "M104 S0 ; extruder off\nM140 S0 ; heated bed off\nG91 ; relative positioning\nG1 E-1 F300\nG1 Z+0.5 E-5 X-20 Y-20 F9000\nG28 X0 Y0\nM84\nG90",
+	"machine_start_gcode": "; UltiMaker start as in Cura: the printer heats from the header, G280 primes\nT0\nM109 S{nozzle_temperature_initial_layer[0]}\nG280",
+	"machine_end_gcode": "",
 	"default_bed_type": "3",
 	"retraction_length": [
 		"6.5"

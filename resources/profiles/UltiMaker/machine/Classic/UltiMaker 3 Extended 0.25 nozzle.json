@@ -104,8 +104,8 @@
 		"150",
 		"150"
 	],
-	"machine_start_gcode": "G28 ; Home all axes\nG1 Z15.0 F6000 ; Move the platform down 15mm\nG92 E0\nG1 F200 E3\nG92 E0",
-	"machine_end_gcode": "M104 S0 ; extruder off\nM140 S0 ; heated bed off\nG91 ; relative positioning\nG1 E-1 F300\nG1 Z+0.5 E-5 X-20 Y-20 F9000\nG28 X0 Y0\nM84\nG90",
+	"machine_start_gcode": "; UltiMaker start as in Cura: the printer heats from the header, G280 primes\n{if is_extruder_used[0]}M109 T0 S{nozzle_temperature_initial_layer[0]}\nT0\nG0 F15000 X9 Y6 Z2\nG280\n{endif}{if is_extruder_used[1]}M109 T1 S{nozzle_temperature_initial_layer[1]}\nT1\nG0 F15000 X204 Y6 Z2 ;Cura's prime position X222 minus the 18 mm nozzle offset\nG280\n{endif}T{initial_extruder}",
+	"machine_end_gcode": "G91 ;Relative movement\nG0 F15000 X8.0 Z0.5 E-4.5 ;Wiping+material retraction\nG0 F10000 Z1.5 E4.5 ;Compensation for the retraction\nG90 ;Disable relative movement",
 	"default_bed_type": "3",
 	"retraction_length": [
 		"6.5",
