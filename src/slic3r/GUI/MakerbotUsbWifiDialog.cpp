@@ -209,7 +209,8 @@ void MakerbotUsbWifiDialog::run_job(std::function<void()> job)
     if (m_worker.joinable())
         m_worker.join(); // the previous job has finished: m_busy was false
     auto alive = m_alive;
-    m_worker = std::thread([this, alive, job] {
+    // Moved, not copied: the job may hold a password (connect_selected).
+    m_worker = std::thread([this, alive, job = std::move(job)] {
         job();
         post_ui(alive, [this] {
             m_busy = false;
