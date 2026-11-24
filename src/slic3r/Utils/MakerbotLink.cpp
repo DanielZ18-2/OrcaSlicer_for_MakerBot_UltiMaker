@@ -538,7 +538,7 @@ bool KaitenSession::call(const std::string& method, const nlohmann::json& params
     try {
         if (extra_raw != nullptr) {
             // put_raw: bare JSON WITHOUT \r\n, then the raw bytes immediately
-            // (verifiziert: ein \r\n wuerde als erste 2 Block-Bytes
+            // (verified: a \r\n would be taken for the first 2 block bytes
             // misinterpreted -> wrong CRC / timeout).
             const std::string head = request.dump();
             asio::write(m_impl->socket, asio::buffer(head));
@@ -548,8 +548,8 @@ bool KaitenSession::call(const std::string& method, const nlohmann::json& params
             asio::write(m_impl->socket, asio::buffer(msg));
         }
 
-        // Kaiten rahmt JSON-Nachrichten per BRACE-COUNTING, NICHT per Newline
-        // (verifiziert gegen conveyor/json_reader.py, MakerWare 3.10.1).
+        // Kaiten frames JSON messages by BRACE COUNTING, NOT by newline
+        // (verified against conveyor/json_reader.py, MakerWare 3.10.1).
         // Also, the printer sends the response as a "system_notification"
         // (params.info), not necessarily as result. We read a complete
         // top-level JSON object (counting braces) until it is closed.
@@ -715,7 +715,7 @@ bool KaitenSession::connect(const std::string& host, std::string& error)
 }
 
 
-// -- Konstruktor ---------------------------------------------------------------
+// -- Constructor ---------------------------------------------------------------
 
 MakerbotLink::MakerbotLink(DynamicPrintConfig* config)
 {
@@ -740,7 +740,7 @@ MakerbotLink::MakerbotLink(DynamicPrintConfig* config)
         if (parts.size() >= 3) {
             m_client_id     = parts[0];                 // "OrcaSlicer"
             m_client_secret = parts[1];                 // orca_xxxxxxxx
-            m_birdwing_code = parts[2];                 // 32-stelliger Code
+            m_birdwing_code = parts[2];                 // 32-character code
         } else if (parts.size() == 2) {
             // old format: access_token only (no refresh possible)
             m_client_id    = parts[0];
@@ -1148,7 +1148,7 @@ bool MakerbotLink::kaiten_print_and_upload(KaitenSession& session,
     }
     namespace fs = boost::filesystem;
     const std::string basename = fs::path(local_path).filename().string();
-    // Fix Fehler (2): "/current_thing/" OHNE fuehrendes "/home/"
+    // Fix for error (2): "/current_thing/" WITHOUT a leading "/home/"
     // (makerbot-printer.js:677).
     const std::string remote_path = "/current_thing/" + basename;
 
@@ -1225,7 +1225,7 @@ bool MakerbotLink::clear_build_plate(KaitenSession& session, int timeout_s) cons
                         }
                     }
                 } catch (...) {
-                    // unerwartete Struktur -> weiter pollen
+                    // unexpected structure -> keep polling
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -1766,14 +1766,14 @@ bool MakerbotLink::upload(PrintHostUpload upload_data,
         return false;
     }
     if (m_is_birdwing) {
-        // GEAENDERT (Daniel 2026-06-28): KEIN Vorab-Upload mehr. Der Upload
+        // CHANGED (Daniel 2026-06-28): NO upload in advance any more. The upload
         // should run only AFTER the build-plate confirmation in the Device tab,
         // together with the print call in the correct order
         // (kaiten_print_and_upload). So here only the LOCAL
         // path of the finished .makerbot file is remembered as "pending", so the
         // Device tab knows at the start button which file to print.
         // We do NOT test the connection here - that happens anyway during
-        // Druckstart im Device-Tab.
+        // the print start in the Device tab.
         if (m_host.empty()) {
             // As in every other call: without a host there is no printer
             // to note the file for.
@@ -1782,7 +1782,7 @@ bool MakerbotLink::upload(PrintHostUpload upload_data,
         }
         namespace fs = boost::filesystem;
         const fs::path src(upload_data.source_path);
-        // Persistente Ablage: PrintHost loescht source_path (transiente
+        // Persistent copy: PrintHost deletes source_path (a transient
         // temp file) after upload(). So we copy it to a
         // remaining .makerbot path and remember THIS as pending. The
         // name comes from upload_path (the real project name), not the

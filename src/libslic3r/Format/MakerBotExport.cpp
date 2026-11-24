@@ -1,8 +1,8 @@
 // MakerBot / UltiMaker Fork - Orca Slicer 2.4
 // MakerBotExport.cpp - G-code -> .makerbot / .ufp archive packer
 //
-// GOLD VERSION: Kombiniert Alpha (parse_header, build_birdwing_meta,
-// BBox, extrusion_mass_g, extract_thumbnails, Lava-Support) mit
+// GOLD VERSION: combines Alpha (parse_header, build_birdwing_meta,
+// BBox, extrusion_mass_g, extract_thumbnails, Lava support) with
 // Beta (pack_to_archive API, gcode_to_birdwing_jsontoolpath for
 // correct Print 4.x format with relative.a=true).
 //
@@ -320,7 +320,7 @@ static HeaderData parse_header(const std::string& gcode_path, const PrintConfig&
                     try {
                         const double e = parse_double_safe(line.substr(e_pos + 1), 0.0);
                         // signed accumulation: retraction(-) and restart(+) cancel
-                        // auf -> netto = echter Verbrauch (deckt sich mit Orca-GUI).
+                        // out -> net = the real consumption (matches the Orca GUI).
                         h.total_filament_mm += e;
                     } catch (...) {}
                 }

@@ -2,8 +2,8 @@
 // MakerBotToolpath.cpp  - FULLY REWORKED 2026-06-14
 //
 // G-code -> Birdwing JSON Toolpath converter.
-// Basiert auf Reverse-Engineering des 1cm_x_1cm_block_Rep+.makerbot
-// aus MakerBot Print 4.10.1 (Resources.zip/app.asar.unpacked/)
+// Based on reverse engineering of 1cm_x_1cm_block_Rep+.makerbot
+// from MakerBot Print 4.10.1 (Resources.zip/app.asar.unpacked/)
 //
 // CRITICAL FIXES compared to the previous version:
 //  1. JSON-Struktur:   Jeder Befehl in {"command":{...}} eingebettet
@@ -15,7 +15,7 @@
 //  6. Z tracking:       cur_z always updated (even before in_print_area)
 //  7. Comments:         "Layer Section N (M)" instead of "chunk N (N)"
 //  8. Feedrate:        F/60 (mm/min->mm/s) taken correctly from the G-code
-//  9. Koordinaten:     full float precision (no integer rounding)
+//  9. Coordinates:    full float precision (no integer rounding)
 
 #include "MakerBotToolpath.hpp"
 #include "libslic3r/LocalesUtils.hpp"
@@ -48,7 +48,7 @@ namespace Slic3r {
 // line-width value in the real toolpath sent to the printer.
 static bool parse_double_locale_safe(const std::string& s, double& out)
 {
-    // Locale-unabhaengig via Upstream-Helfer (fast_float, immer '.'). Der Helfer
+    // Independent of the locale through the upstream helper (fast_float, always '.'). The helper
     // leaves out uninitialized on failure and returns pos==0 -> check pos.
     size_t pos = 0;
     const double v = string_to_double_decimal_point(s, &pos);
@@ -77,7 +77,7 @@ private:
 };
 
 // -- Tag-Mapping: Orca ;TYPE: -> Birdwing JSON-Tag ----------------------------
-// Referenz: 1cm_x_1cm_block_Rep+.makerbot aus MakerBot Print 4.10.1
+// Reference: 1cm_x_1cm_block_Rep+.makerbot from MakerBot Print 4.10.1
 // Valid tags: "Trailing Extrusion Move", "Infill", "Inset",
 //               "Leaky Travel Move", "Travel Move", "Connection",
 //               "Retract", "Restart", "Support", "Outline"
@@ -129,7 +129,7 @@ static bool g_dual_axes = false;
 // 100 toggle_fan, 191 fan_duty and 1129 comment entries have "metadata": {}).
 static bool g_lava_format = false;
 
-// -- Befehl als {"command":{...}} emittieren -----------------------------------
+// -- Emit a command as {"command":{...}} ------------------------------------
 // CRITICAL: MakerBot Print ALWAYS expects the outer "command" wrapper!
 static nlohmann::json make_command(
     const std::string& function_name,
@@ -192,8 +192,8 @@ static nlohmann::json make_comment(const std::string& text)
         false);
 }
 
-// -- Layer-Kommentarblock emittieren ------------------------------------------
-// Referenz-Format aus 1cm_x_1cm_block_Rep+.makerbot:
+// -- Emit the layer comment block --------------------------------------------
+// Reference format from 1cm_x_1cm_block_Rep+.makerbot:
 //   "Layer Section 0 (1)"
 //   "Material 0"
 //   "Lower Position  0"
@@ -287,7 +287,7 @@ std::string gcode_to_birdwing_jsontoolpath(
             std::string body = (s != std::string::npos) ? l.substr(0, s) : l;
             boost::trim(body);
 
-            // Einstellungsblock am Dateiende: nur reine Kommentarzeilen
+            // Settings block at the end of the file: comment lines only
             if (s == 0) {
                 std::string cline = l.substr(1);
                 boost::trim(cline);
@@ -510,7 +510,7 @@ std::string gcode_to_birdwing_jsontoolpath(
             (void) has_s;
             const bool want_on = duty > 0.0005;
 
-            // An-/Ausschalten nur bei echtem Zustandswechsel
+            // Switch on or off only on a real change of state
             if (want_on != fan_is_on) {
                 commands.push_back(make_command("toggle_fan",
                     {{"index", 0}, {"value", want_on}},
@@ -757,8 +757,8 @@ std::string gcode_to_birdwing_jsontoolpath(
                 retracted = false;
             }
 
-            // E-Delta (in relativem Modus = raw E-Wert direkt)
-            // Denn: ne = cur_e_alt + e_raw -> e_delta = ne - cur_e_alt = e_raw
+            // E delta (in relative mode the raw E value itself)
+            // Because: ne = cur_e_old + e_raw -> e_delta = ne - cur_e_old = e_raw
             const double e_raw = has_e ? [&]() -> double {
                 for (size_t i = 1; i < tokens.size(); ++i) {
                     double v = 0;
@@ -769,7 +769,7 @@ std::string gcode_to_birdwing_jsontoolpath(
 
             // -- Pure retract move (no XY, negative E) -------------------
             if (!has_xy && has_e && e_raw < -1e-4) {
-                // KORREKTES FORMAT: Tag="Retract", a=negative mm
+                // CORRECT FORMAT: Tag="Retract", a=negative mm
                 commands.push_back(make_command("move",
                     move_params(nx - x_offset, ny - y_offset, nz,
                                 e_raw, cur_feedrate, active_tool),
@@ -782,7 +782,7 @@ std::string gcode_to_birdwing_jsontoolpath(
 
             // -- Pure restart move (no XY, positive E after retract) -----
             if (!has_xy && has_e && e_raw > 1e-4 && retracted) {
-                // KORREKTES FORMAT: Tag="Restart", a=positive mm
+                // CORRECT FORMAT: Tag="Restart", a=positive mm
                 commands.push_back(make_command("move",
                     move_params(nx - x_offset, ny - y_offset, nz,
                                 e_raw, cur_feedrate, active_tool),
@@ -805,7 +805,7 @@ std::string gcode_to_birdwing_jsontoolpath(
             }
             if (!has_xy && has_e && std::fabs(e_raw) < 1e-4) continue;
 
-            // -- Koordinaten validieren ----------------------------------------
+            // -- Validate the coordinates ---------------------------------------
             const double json_x = nx - x_offset;
             const double json_y = ny - y_offset;
             if (json_x < -(bv.x / 2 + 10) || json_x > (bv.x / 2 + 10) ||
@@ -816,7 +816,7 @@ std::string gcode_to_birdwing_jsontoolpath(
                 continue;
             }
 
-            // -- XY-Move klassifizieren ----------------------------------------
+            // -- Classify the XY move ------------------------------------------
             std::string tag;
 
             if (e_raw > 1e-6) {
@@ -886,10 +886,10 @@ std::string gcode_to_birdwing_jsontoolpath(
                 }
             }
 
-            // -- a-Wert bestimmen --------------------------------------------------
+            // -- Determine the a value --------------------------------------------
             double a_val;
             if (has_e) {
-                // E direkt aus G-code (relativ = delta)
+                // E straight from the G-code (relative = delta)
                 a_val = e_raw;
             } else if (!tag.empty() &&
                        tag != "Travel Move" &&
@@ -908,7 +908,7 @@ std::string gcode_to_birdwing_jsontoolpath(
                 a_val = 0.0;
             }
 
-            // -- Move emittieren -----------------------------------------------
+            // -- Emit the move -------------------------------------------------
             // Retract has a negative a_val (e_raw) - must NOT be clipped!
             // For everything else: a should be >= 0.
             const double a_emit = (tag == "Retract") ? a_val : std::max(0.0, a_val);

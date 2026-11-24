@@ -329,7 +329,7 @@ private:
     // reauthorize on a new session to prove the pairing holds.
     BirdwingAuthResult method_authorize(std::string& error_or_secret, int timeout_s) const;
 
-    // Holt frischen onetime-access_token via HTTPS:443 (Wiederverbindung)
+    // Fetches a fresh one-time access_token over HTTPS:443 (reconnection)
     bool refresh_access_token(std::string& token_out, std::string& error) const;
 
     // Birdwing file upload over Kaiten (put_init/put_raw/put_term) on an
