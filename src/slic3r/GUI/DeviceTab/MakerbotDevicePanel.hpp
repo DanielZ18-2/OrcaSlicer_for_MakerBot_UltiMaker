@@ -99,6 +99,9 @@ private:
     wxTimer m_camera_timer; // P5c: own 1s tick just for the camera image
     const DynamicPrintConfig* m_active_config;
     MBDeviceCategory m_category = MBDeviceCategory::Legacy;
+    // A Method or Method X: Lava, but on the kaiten path like a Birdwing
+    // (MakerbotLink kaiten::Channel::Method). Not tested on a printer.
+    bool m_kaiten_method = false;
 
     // Raised on every UI rebuild. A background job records the value it
     // started with and drops its result in finalize() once the value has
@@ -158,6 +161,8 @@ private:
     void apply_firmware_version(const std::string& version); // cache version + report change
     void set_telemetry_error(const std::string& error);
     void set_extruder_info(const wxString& type_text, const wxString& status_text);
+    void set_extruder_lines(const wxString& first, const wxString& second); // two extruders
+    bool uses_kaiten() const; // Birdwing, Method, Method X
     void set_z_offset_controls_enabled(bool enabled);
     void apply_process_state(const kaiten::ProcessState& state); // buttons, error line
     void apply_settings(const kaiten::Settings& settings);

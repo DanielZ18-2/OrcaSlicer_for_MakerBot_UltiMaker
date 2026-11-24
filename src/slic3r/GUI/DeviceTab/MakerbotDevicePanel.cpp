@@ -225,9 +225,10 @@ public:
     KaitenTelemetryJob(MakerbotDevicePanel* panel,
                         std::unique_ptr<PrintHost> host,
                         std::shared_ptr<KaitenSession> session,
-                        bool capability_already_checked)
+                        bool capability_already_checked,
+                        bool dual = false)
         : m_panel(panel), m_host(std::move(host)), m_session(std::move(session)),
-          m_capability_checked_in(capability_already_checked),
+          m_capability_checked_in(capability_already_checked), m_dual(dual),
           m_generation(panel ? panel->m_ui_generation : 0)
     {}
 
@@ -242,6 +243,13 @@ public:
             m_capability_checked_in = false; // new session - capability check needed again
         }
 
+        if (!m_capability_checked_in && m_dual) {
+            nlohmann::json cs_resp; std::string cs_err;
+            if (m_session->call("get_cloud_services_info", nlohmann::json::object(), cs_resp, cs_err))
+                kaiten::read_cloud_settings(kaiten::result_of(cs_resp), m_settings);
+            m_capability_checked_in  = true;
+            m_capability_checked_out = true;
+        }
         if (!m_capability_checked_in) {
             nlohmann::json zr_resp; std::string zr_err;
             if (m_session->call("get_available_z_offset_adjustment",
@@ -290,6 +298,28 @@ public:
             const auto& result = *infop;
             m_process = kaiten::parse_process(result);
             kaiten::read_settings(result, m_settings);
+            if (m_dual) {
+                // Method: a line per extruder, model and support.
+                const std::vector<kaiten::Extruder> ex = kaiten::parse_extruders(result);
+                const wxString names[2] = {_L("Extruder 1 (Model)"), _L("Extruder 2 (Support)")};
+                for (size_t i = 0; i < 2; ++i) {
+                    if (i >= ex.size()) {
+                        m_extruder_lines[i] = names[i] + ": -";
+                        continue;
+                    }
+                    const auto& tools = smart_extruder_names();
+                    const auto  it    = tools.find(ex[i].tool_id);
+                    wxString tool = it != tools.end() ? wxString::FromUTF8(it->second) :
+                                    wxString::Format("Tool %d", ex[i].tool_id);
+                    wxString line = names[i] + ": " + tool + wxString::Format(", %d \u00b0C, ", ex[i].current) +
+                                    (ex[i].filament ? _L("Filament loaded") : _L("no filament"));
+                    if (ex[i].preheating)
+                        line += wxString::Format(_L(", heating to %d \u00b0C"), ex[i].target);
+                    m_extruder_lines[i] = line;
+                }
+                if (!ex.empty())
+                    m_temp_ext = ex[0].current;
+            }
 
             // Firmware version: kaiten returns an OBJECT {major,minor,bugfix,build}
             // (server.py::get_server_info). The string "2.6.3.736" exists only in the
@@ -391,8 +421,10 @@ public:
         m_panel->set_kaiten_session(m_session);
         if (m_capability_checked_out) {
             m_panel->apply_capability_check();
-            m_panel->apply_z_offset_range(m_z_offset_max);
-            m_panel->apply_z_offset_value(m_z_offset_value);
+            if (!m_dual) {
+                m_panel->apply_z_offset_range(m_z_offset_max);
+                m_panel->apply_z_offset_value(m_z_offset_value);
+            }
         }
 
         if (!m_firmware_version.empty())
@@ -403,7 +435,9 @@ public:
             return;
         }
 
-        if (m_has_extruder_label) {
+        if (m_dual)
+            m_panel->set_extruder_lines(m_extruder_lines[0], m_extruder_lines[1]);
+        else if (m_has_extruder_label) {
             m_panel->set_extruder_info(m_extruder_type_text, m_extruder_status_text);
             m_panel->m_current_toolhead_id = m_tool_id;
             // Prepare-tab preselection: preselect only, locks nothing. Writes
@@ -426,6 +460,8 @@ private:
     std::unique_ptr<PrintHost>      m_host;
     std::shared_ptr<KaitenSession>  m_session;
     bool m_capability_checked_in;
+    bool m_dual = false; // Method: two extruders, no Z offset (confirmed for Birdwing only)
+    wxString m_extruder_lines[2];
     uint64_t m_generation           = 0;
     bool m_capability_checked_out   = false;
     double m_z_offset_max           = 2.0;
@@ -808,6 +844,17 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
 
     m_active_config = &config;
     m_category = category_for_config(config);
+    {
+        // The same rule MakerbotLink pairs and connects by.
+        GCodeFlavor flavor = gcfMakerBotBirdwing;
+        if (const ConfigOption* opt = config.option("gcode_flavor"))
+            flavor = static_cast<GCodeFlavor>(opt->getInt());
+        std::string bot_type;
+        if (const auto* opt = config.option<ConfigOptionString>("makerbot_bot_type"))
+            bot_type = opt->value;
+        m_kaiten_method = m_category == MBDeviceCategory::Lava &&
+                          kaiten::channel_for(flavor, bot_type) == kaiten::Channel::Method;
+    }
 
     // Clear existing UI elements to prevent stacking during printer switch
     m_main_sizer->Clear(true);
@@ -862,7 +909,8 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
 
         build_camera_section();                  // -> m_col_left
         build_extruder_and_telemetry_section();  // -> m_col_right
-        build_z_offset_section();                // -> m_col_right
+        if (m_category != MBDeviceCategory::Lava)
+            build_z_offset_section();            // -> m_col_right (confirmed for Birdwing)
         build_hardware_controls_section();       // -> m_col_right
     } else {
         // Legacy (Cupcake...Replicator 2X): no network, no camera,
@@ -1280,7 +1328,7 @@ void MakerbotDevicePanel::sync_z_offset_to_hardware(double offset_mm) {
 // build-plate confirmation dialog WITH live camera image and, on
 // confirmation, starts the correct print->put flow (KaitenPrintJob).
 void MakerbotDevicePanel::start_print_with_confirmation() {
-    if (m_category != MBDeviceCategory::Birdwing) return;
+    if (!uses_kaiten()) return;
 
     // read pending file (now contains the LOCAL path).
     std::string host;
@@ -1455,7 +1503,7 @@ private:
 // === Ende MakerBot/UltiMaker Fork ===
 
 void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
-    if (m_category != MBDeviceCategory::Birdwing) {
+    if (!uses_kaiten()) {
         wxMessageDialog(this,
             _L("This control has only been confirmed for Birdwing (Z18/Replicator+) "
                "printers so far. No command was sent."),
@@ -1757,6 +1805,15 @@ void MakerbotDevicePanel::set_telemetry_error(const std::string& error) {
         m_lbl_telemetry_status->SetLabel(wxString::Format(_L("Status: %s"), error.c_str()));
 }
 
+bool MakerbotDevicePanel::uses_kaiten() const {
+    return m_category == MBDeviceCategory::Birdwing || m_kaiten_method;
+}
+
+void MakerbotDevicePanel::set_extruder_lines(const wxString& first, const wxString& second) {
+    if (m_lbl_extruder_1) m_lbl_extruder_1->SetLabel(first);
+    if (m_lbl_extruder_2) m_lbl_extruder_2->SetLabel(second);
+}
+
 void MakerbotDevicePanel::set_extruder_info(const wxString& type_text, const wxString& status_text) {
     if (m_lbl_extruder_type) {
         m_lbl_extruder_type->SetLabel(type_text);
@@ -1811,7 +1868,7 @@ void MakerbotDevicePanel::apply_settings(const kaiten::Settings& s) {
 }
 
 void MakerbotDevicePanel::send_setting(const kaiten::Request& request) {
-    if (!m_active_config || m_category != MBDeviceCategory::Birdwing)
+    if (!m_active_config || !uses_kaiten())
         return;
     if (!m_kaiten_worker)
         m_kaiten_worker = std::make_unique<BoostThreadWorker>(nullptr, "kaiten_telemetry_worker");
@@ -1831,7 +1888,7 @@ void MakerbotDevicePanel::set_z_offset_controls_enabled(bool enabled) {
 void MakerbotDevicePanel::on_telemetry_tick(wxTimerEvent& event) {
     if (!m_active_config || m_category == MBDeviceCategory::Legacy) return;
 
-    if (m_category != MBDeviceCategory::Birdwing) {
+    if (!uses_kaiten()) {
         // Lava/Method (HTTP) and UltiMaker (REST): no confirmed schema -
         // no capture for these families yet.
         if (m_lbl_telemetry_status)
@@ -1860,7 +1917,8 @@ void MakerbotDevicePanel::on_telemetry_tick(wxTimerEvent& event) {
     if (!dynamic_cast<MakerbotLink*>(host.get()))
         return; // should not happen due to the category check above
 
-    auto job = std::make_shared<KaitenTelemetryJob>(this, std::move(host), m_kaiten_session, m_capability_checked);
+    auto job = std::make_shared<KaitenTelemetryJob>(this, std::move(host), m_kaiten_session, m_capability_checked,
+                                                    m_category == MBDeviceCategory::Lava);
     m_kaiten_worker->push(job);
 }
 

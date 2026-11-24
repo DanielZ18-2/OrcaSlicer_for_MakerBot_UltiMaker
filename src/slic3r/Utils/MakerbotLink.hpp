@@ -143,6 +143,40 @@ bool crc_matches(const std::string& data, unsigned long long crc);
 // temperature (0 or less) the printer's own one applies.
 Request unload_request(int tool_index, int temperature);
 
+// Which network path a printer profile takes. Method and Method X pair and
+// talk over kaiten on port 9999: MakerBot Print 4.10.1 connects every
+// networked printer as tcp:<ip>:9999 (printerConnectionUtil.js) and pairs
+// with Authorize/Reauthorize (croissant). The Method XL (magma_10) and the
+// Sketch family have no evidenced network path, Legacy printers no network.
+// Anything else keeps the Birdwing path.
+enum class Channel { Birdwing, Method, None };
+Channel channel_for(GCodeFlavor flavor, const std::string& bot_type);
+
+// Pairing a Method (croissant 4.10.1 methods.h: Handshake, Authorize,
+// Reauthorize). Wire names in snake_case, as for every croissant call whose
+// wire name is known (tool_index, transfer_wait, error_id, zip_path).
+Request handshake_request(const std::string& username);
+Request authorize_request(const std::string& username, const std::string& local_secret, bool chamber_blink);
+Request reauthorize_request(const std::string& username, const std::string& local_secret,
+                            const std::string& local_code);
+// The code a Method hands out after the confirmation on its display: the
+// answer itself as text, or local_code (code) in an object. Empty if none.
+std::string local_code_from(const nlohmann::json& result);
+// False only when a handshake answer names a printer type that is not a
+// Method or Method X; type gets the name.
+bool handshake_allows_method(const nlohmann::json& result, std::string& type);
+
+// One entry of toolheads.extruder in get_system_information.
+struct Extruder
+{
+    int  tool_id    = -1;
+    int  current    = -1; // current_temperature
+    int  target     = 0;  // target_temperature
+    bool filament   = false;
+    bool preheating = false;
+};
+std::vector<Extruder> parse_extruders(const nlohmann::json& info);
+
 } // namespace kaiten
 
 // Persistent plaintext kaiten session on port 9999. Opened once (e.g. when
@@ -158,6 +192,13 @@ public:
     // Connects to host:9999, sends handshake, then authenticate with the
     // given access_token. Returns false with `error` set on any failure.
     bool open(const std::string& host, const std::string& access_token, std::string& error);
+
+    // Connects to host:9999 without logging in, for pairing a Method.
+    bool connect(const std::string& host, std::string& error);
+
+    // Connects and logs in with a stored Method pairing (reauthorize).
+    bool open_method(const std::string& host, const std::string& username, const std::string& local_secret,
+                     const std::string& local_code, std::string& error);
 
     bool call(const std::string& method, const nlohmann::json& params,
               nlohmann::json& out, std::string& error, int timeout_s = 5,
@@ -212,6 +253,10 @@ public:
     static constexpr int KAITEN_PLAINTEXT_PORT = 9999;
 
     bool is_birdwing() const { return m_is_birdwing; }
+    kaiten::Channel channel() const { return m_channel; }
+
+    // The name Orca pairs under, on the printer's list of authorized clients.
+    static constexpr const char* PAIRING_USERNAME = "OrcaSlicer";
 
     // The note that names the .makerbot waiting, after "Print", for the
     // start in the Device tab, one per printer. host may be print_host as
@@ -275,7 +320,13 @@ private:
     std::string m_client_secret;  // for token refresh on reconnection
     std::string m_birdwing_code;  // for token refresh on reconnection
     bool        m_is_birdwing { false };
+    kaiten::Channel m_channel { kaiten::Channel::Birdwing };
     int         m_port        { LAVA_PORT };
+
+    // Pairing a Method over kaiten 9999: handshake (read), authorize, which
+    // the printer answers after the confirmation on its display, then a
+    // reauthorize on a new session to prove the pairing holds.
+    BirdwingAuthResult method_authorize(std::string& error_or_secret, int timeout_s) const;
 
     // Holt frischen onetime-access_token via HTTPS:443 (Wiederverbindung)
     bool refresh_access_token(std::string& token_out, std::string& error) const;

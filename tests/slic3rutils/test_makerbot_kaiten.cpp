@@ -214,3 +214,59 @@ TEST_CASE("Unloading heats the nozzle to the material's temperature", "[Makerbot
     CHECK(r.params == nlohmann::json({{"tool_index", 1}, {"temperature_settings", 240}}));
     CHECK(kaiten::unload_request(0, 0).params == nlohmann::json({{"tool_index", 0}}));
 }
+
+TEST_CASE("Method and Method X take the kaiten path, other Lava printers none", "[MakerbotLink]")
+{
+    CHECK(kaiten::channel_for(gcfMakerBotLava, "fire_e") == kaiten::Channel::Method);
+    CHECK(kaiten::channel_for(gcfMakerBotLava, "lava_f") == kaiten::Channel::Method);
+    // No evidenced network path: the Method XL and the Sketch family.
+    CHECK(kaiten::channel_for(gcfMakerBotLava, "magma_10") == kaiten::Channel::None);
+    CHECK(kaiten::channel_for(gcfMakerBotLava, "sketch") == kaiten::Channel::None);
+    CHECK(kaiten::channel_for(gcfMakerBotLegacy, "") == kaiten::Channel::None);
+    // Birdwing, and any profile without the flavor, stay on the Birdwing path.
+    CHECK(kaiten::channel_for(gcfMakerBotBirdwing, "z18_6") == kaiten::Channel::Birdwing);
+    CHECK(kaiten::channel_for(gcfMarlinLegacy, "") == kaiten::Channel::Birdwing);
+}
+
+TEST_CASE("A Method is paired with authorize and logs in with reauthorize", "[MakerbotLink]")
+{
+    const kaiten::Request hello = kaiten::handshake_request("OrcaSlicer");
+    CHECK(hello.method == "handshake");
+    CHECK(hello.params.at("username") == "OrcaSlicer");
+
+    const kaiten::Request ask = kaiten::authorize_request("OrcaSlicer", "orca_secret", true);
+    CHECK(ask.method == "authorize");
+    CHECK(ask.params == nlohmann::json({{"username", "OrcaSlicer"}, {"local_secret", "orca_secret"}, {"chamber_blink", true}}));
+    CHECK_FALSE(kaiten::authorize_request("OrcaSlicer", "orca_secret", false).params.contains("chamber_blink"));
+
+    const kaiten::Request login = kaiten::reauthorize_request("OrcaSlicer", "orca_secret", "c0de");
+    CHECK(login.method == "reauthorize");
+    CHECK(login.params == nlohmann::json({{"username", "OrcaSlicer"}, {"local_secret", "orca_secret"}, {"local_code", "c0de"}}));
+
+    CHECK(kaiten::local_code_from("c0de") == "c0de");
+    CHECK(kaiten::local_code_from({{"local_code", "c0de"}}) == "c0de");
+    CHECK(kaiten::local_code_from({{"code", "c0de"}}) == "c0de");
+    CHECK(kaiten::local_code_from({{"answer", "accepted"}}).empty());
+
+    std::string type;
+    CHECK(kaiten::handshake_allows_method({{"machine_type", "lava_f"}}, type));
+    CHECK_FALSE(kaiten::handshake_allows_method({{"machine_type", "z18_6"}}, type));
+    CHECK(type == "z18_6");
+    CHECK(kaiten::handshake_allows_method({{"api_version", "1.0"}}, type));
+}
+
+TEST_CASE("Both extruders of a Method are read", "[MakerbotLink]")
+{
+    const nlohmann::json info = {{"toolheads", {{"extruder", {
+        {{"tool_id", 99}, {"current_temperature", 215}, {"target_temperature", 215}, {"filament_presence", true}},
+        {{"tool_id", 98}, {"current_temperature", 41.6}, {"target_temperature", 0}, {"filament_presence", false},
+         {"preheating", false}}}}}}};
+    const std::vector<kaiten::Extruder> ex = kaiten::parse_extruders(info);
+    REQUIRE(ex.size() == 2);
+    CHECK(ex[0].tool_id == 99);
+    CHECK(ex[0].current == 215);
+    CHECK(ex[0].filament);
+    CHECK(ex[1].current == 41);
+    CHECK_FALSE(ex[1].filament);
+    CHECK(kaiten::parse_extruders({{"machine_name", "M"}}).empty());
+}

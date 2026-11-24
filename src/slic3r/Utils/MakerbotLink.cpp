@@ -280,6 +280,83 @@ TransferRequest parse_transfer_request(const nlohmann::json& m)
     return t;
 }
 
+Channel channel_for(GCodeFlavor flavor, const std::string& bot_type)
+{
+    if (flavor == gcfMakerBotLegacy)
+        return Channel::None;
+    if (flavor != gcfMakerBotLava)
+        return Channel::Birdwing;
+    return (bot_type == "fire_e" || bot_type == "lava_f") ? Channel::Method : Channel::None;
+}
+
+Request handshake_request(const std::string& username)
+{
+    return {"handshake", {{"username", username}, {"host_version", "OrcaSlicer"}}};
+}
+
+Request authorize_request(const std::string& username, const std::string& local_secret, bool chamber_blink)
+{
+    Request r{"authorize", {{"username", username}, {"local_secret", local_secret}}};
+    if (chamber_blink)
+        r.params["chamber_blink"] = true;
+    return r;
+}
+
+Request reauthorize_request(const std::string& username, const std::string& local_secret, const std::string& local_code)
+{
+    return {"reauthorize", {{"username", username}, {"local_secret", local_secret}, {"local_code", local_code}}};
+}
+
+std::string local_code_from(const nlohmann::json& r)
+{
+    if (r.is_string())
+        return r.get<std::string>();
+    if (r.is_object())
+        for (const char* key : {"local_code", "code"})
+            if (r.contains(key) && r[key].is_string())
+                return r[key].get<std::string>();
+    return {};
+}
+
+bool handshake_allows_method(const nlohmann::json& r, std::string& type)
+{
+    type.clear();
+    if (!r.is_object())
+        return true;
+    for (const char* key : {"machine_type", "bot_type"})
+        if (r.contains(key) && r[key].is_string()) {
+            type = r[key].get<std::string>();
+            break;
+        }
+    return type.empty() || type == "fire_e" || type == "lava_f";
+}
+
+std::vector<Extruder> parse_extruders(const nlohmann::json& info)
+{
+    std::vector<Extruder> out;
+    if (!info.is_object() || !info.contains("toolheads") || !info["toolheads"].is_object())
+        return out;
+    const nlohmann::json& th = info["toolheads"];
+    if (!th.contains("extruder") || !th["extruder"].is_array())
+        return out;
+    for (const nlohmann::json& ex : th["extruder"]) {
+        if (!ex.is_object())
+            continue;
+        auto integer = [&ex](const char* key, int fallback) {
+            return ex.contains(key) && ex[key].is_number() ? int(ex[key].get<double>()) : fallback;
+        };
+        auto flag = [&ex](const char* key) { return ex.contains(key) && ex[key].is_boolean() && ex[key].get<bool>(); };
+        Extruder e;
+        e.tool_id    = integer("tool_id", -1);
+        e.current    = integer("current_temperature", -1);
+        e.target     = integer("target_temperature", 0);
+        e.filament   = flag("filament_presence");
+        e.preheating = flag("preheating");
+        out.push_back(e);
+    }
+    return out;
+}
+
 Request unload_request(int tool_index, int temperature)
 {
     Request r{"unload_filament", {{"tool_index", tool_index}}};
@@ -560,6 +637,53 @@ bool KaitenSession::call(const std::string& method, const nlohmann::json& params
 
 bool KaitenSession::open(const std::string& host, const std::string& access_token, std::string& error)
 {
+    if (!connect(host, error))
+        return false;
+
+    // NO handshake! Verified against conveyor/machine/birdwing.py:
+    // authenticate_connection() calls authenticate directly, without handshake.
+    // The handshake belongs only to the initial client-thread setup and
+    // is not answered by the printer on the reconnection path
+    // (this caused the timeout). The access_token is a ONETIME token that
+    // was freshly fetched via HTTPS:443 immediately before (see
+    // open_kaiten_session -> refresh_access_token).
+    if (access_token.empty()) {
+        error = "No fresh access_token - token refresh (HTTPS:443) failed.";
+        close();
+        return false;
+    }
+
+    nlohmann::json resp;
+    const nlohmann::json auth_params = {{"access_token", access_token}};
+    if (!call("authenticate", auth_params, resp, error, 10)) {
+        close();
+        return false;
+    }
+
+    return true;
+}
+
+bool KaitenSession::open_method(const std::string& host, const std::string& username, const std::string& local_secret,
+                                const std::string& local_code, std::string& error)
+{
+    if (local_secret.empty() || local_code.empty()) {
+        error = "No stored pairing.";
+        return false;
+    }
+    if (!connect(host, error))
+        return false;
+    // As on the Birdwing reconnection path, no handshake before logging in.
+    const kaiten::Request login = kaiten::reauthorize_request(username, local_secret, local_code);
+    nlohmann::json resp;
+    if (!call(login.method, login.params, resp, error, 10)) {
+        close();
+        return false;
+    }
+    return true;
+}
+
+bool KaitenSession::connect(const std::string& host, std::string& error)
+{
     close();
     m_impl = std::make_unique<Impl>();
     m_impl->host = host;
@@ -587,27 +711,6 @@ bool KaitenSession::open(const std::string& host, const std::string& access_toke
         error = e.what();
         return false;
     }
-
-    // NO handshake! Verified against conveyor/machine/birdwing.py:
-    // authenticate_connection() calls authenticate directly, without handshake.
-    // The handshake belongs only to the initial client-thread setup and
-    // is not answered by the printer on the reconnection path
-    // (this caused the timeout). The access_token is a ONETIME token that
-    // was freshly fetched via HTTPS:443 immediately before (see
-    // open_kaiten_session -> refresh_access_token).
-    if (access_token.empty()) {
-        error = "No fresh access_token - token refresh (HTTPS:443) failed.";
-        close();
-        return false;
-    }
-
-    nlohmann::json resp;
-    const nlohmann::json auth_params = {{"access_token", access_token}};
-    if (!call("authenticate", auth_params, resp, error, 10)) {
-        close();
-        return false;
-    }
-
     return true;
 }
 
@@ -659,10 +762,21 @@ MakerbotLink::MakerbotLink(DynamicPrintConfig* config)
     // The port alone picks the channel. No port, ":2222" and ":12309" all
     // mean the kaiten channel (SSL 12309 for the test, plain 9999 for the
     // session); only another explicit port selects the HTTP path in
-    // lava_rpc(). gcode_flavor is not read here on purpose: a profile holds
+    // lava_rpc(). The flavor does not choose the channel: a profile holds
     // it as ConfigOptionEnumGeneric, which opt<ConfigOptionEnum<GCodeFlavor>>
     // (a dynamic_cast) never found - except after the flavor was edited in
     // the same session, and then a Z18 without a port went to HTTP 2222.
+    // Within kaiten it picks how to pair: option() + getInt() reads both
+    // enum kinds. Without the key the Birdwing path stays.
+    {
+        GCodeFlavor flavor = gcfMakerBotBirdwing;
+        if (const ConfigOption* opt = config->option("gcode_flavor"))
+            flavor = static_cast<GCodeFlavor>(opt->getInt());
+        std::string bot_type;
+        if (const auto* opt = config->option<ConfigOptionString>("makerbot_bot_type"))
+            bot_type = opt->value;
+        m_channel = kaiten::channel_for(flavor, bot_type);
+    }
     if (m_port == LAVA_PORT || m_port == SSL_PORT_BIRDWING) {
         m_port        = SSL_PORT_BIRDWING;
         m_is_birdwing = true;
@@ -670,7 +784,8 @@ MakerbotLink::MakerbotLink(DynamicPrintConfig* config)
 
     BOOST_LOG_TRIVIAL(debug) << "MakerbotLink: host=" << m_host
                              << " port=" << m_port
-                             << " birdwing=" << m_is_birdwing;
+                             << " birdwing=" << m_is_birdwing
+                             << " channel=" << int(m_channel);
 }
 
 
@@ -1015,6 +1130,21 @@ bool MakerbotLink::kaiten_print_and_upload(KaitenSession& session,
                                            ProgressFn prg_fn,
                                            std::string& error) const
 {
+    if (m_channel == kaiten::Channel::Method) {
+        // Read first: a Method that is busy gets no print call.
+        nlohmann::json si;
+        std::string    e;
+        if (!session.call("get_system_information", nlohmann::json::object(), si, e, 10)) {
+            error = "Could not read the printer state: " + e;
+            return false;
+        }
+        const kaiten::ProcessState s = kaiten::parse_process(kaiten::result_of(si));
+        if (s.active) {
+            error = "The printer is busy (" + (s.step.empty() ? s.name : s.step) +
+                    "). Let it finish or cancel it first.";
+            return false;
+        }
+    }
     namespace fs = boost::filesystem;
     const std::string basename = fs::path(local_path).filename().string();
     // Fix Fehler (2): "/current_thing/" OHNE fuehrendes "/home/"
@@ -1247,6 +1377,28 @@ bool KaitenSession::download(const std::string& file_path, std::string& data, st
 std::shared_ptr<KaitenSession> MakerbotLink::open_kaiten_session(std::string& error) const
 {
     if (m_host.empty()) { error = "No IP address configured."; return nullptr; }
+    if (m_channel == kaiten::Channel::None) {
+        error = "Orca has no network connection for this printer.";
+        return nullptr;
+    }
+    if (m_channel == kaiten::Channel::Method) {
+        // A Method keeps the pairing of authorize, secret and code, stored
+        // like the Birdwing ingredients ("OrcaSlicer:<secret>:<code>").
+        if (m_client_secret.empty() || m_birdwing_code.empty()) {
+            error = "Printer not paired yet. Pair it first in Printer Settings (Test), "
+                    "confirm on the printer's display, then reopen the Device tab.";
+            return nullptr;
+        }
+        auto session = std::make_shared<KaitenSession>();
+        if (!session->open_method(m_host, PAIRING_USERNAME, m_client_secret, m_birdwing_code, error)) {
+            error = "The printer did not accept the stored pairing (" + error +
+                    "). Pair it again in Printer Settings (Test).";
+            return nullptr;
+        }
+        BOOST_LOG_TRIVIAL(info) << "MakerbotLink: opened Method kaiten session on " << m_host << ":"
+                                << KAITEN_PLAINTEXT_PORT;
+        return session;
+    }
 
     // Reconnection: fetch a fresh onetime access_token PER connection
     // via HTTPS:443 from client_secret + birdwing_code (verified
@@ -1308,6 +1460,12 @@ MakerbotLink::birdwing_authorize(std::string& error_or_token,
     // Re-authentication reuses the stored access_token on port 9999 (KaitenSession).
 
     if (m_host.empty()) { error_or_token = "No IP address configured."; return BirdwingAuthResult::ConnectionFailed; }
+    if (m_channel == kaiten::Channel::Method)
+        return method_authorize(error_or_token, timeout_s);
+    if (m_channel == kaiten::Channel::None) {
+        error_or_token = "Orca has no network connection for this printer.";
+        return BirdwingAuthResult::ConnectionFailed;
+    }
 
     // Generate a client_secret once per pairing session (matches conveyor pattern)
     std::mt19937 rng(std::random_device{}());
@@ -1421,6 +1579,85 @@ MakerbotLink::birdwing_authorize(std::string& error_or_token,
 
 
 
+
+// -- Method: pairing over kaiten 9999 -----------------------------------------
+// Not tested on a printer. The steps and names follow MakerBot Print 4.10.1
+// (croissant Handshake/Authorize/Reauthorize). The log names every step and
+// the keys of an answer, never a secret or a code.
+MakerbotLink::BirdwingAuthResult
+MakerbotLink::method_authorize(std::string& error_or_secret, int timeout_s) const
+{
+    KaitenSession session;
+    std::string   err;
+    if (!session.connect(m_host, err)) {
+        error_or_secret = "Could not reach the printer at " + m_host + ":" +
+                          std::to_string(KAITEN_PLAINTEXT_PORT) + " - " + err;
+        return BirdwingAuthResult::ConnectionFailed;
+    }
+    // 1. Read first: what the printer says it is. A Birdwing may not answer
+    //    a handshake (see KaitenSession::open), so silence is no refusal.
+    const kaiten::Request hello = kaiten::handshake_request(PAIRING_USERNAME);
+    nlohmann::json hs;
+    if (session.call(hello.method, hello.params, hs, err, 5)) {
+        std::string type;
+        const nlohmann::json& r = kaiten::result_of(hs);
+        BOOST_LOG_TRIVIAL(info) << "MakerbotLink method_authorize: handshake answered with "
+                                << (r.is_object() ? r.size() : 0) << " fields";
+        if (!kaiten::handshake_allows_method(r, type)) {
+            error_or_secret = "The printer at " + m_host + " reports the type \"" + type +
+                              "\", not a Method or Method X. Check the printer profile.";
+            return BirdwingAuthResult::ConnectionFailed;
+        }
+    } else {
+        BOOST_LOG_TRIVIAL(info) << "MakerbotLink method_authorize: no handshake answer (" << err << "), going on";
+    }
+    // 2. Ask for the pairing; the printer answers after the confirmation.
+    std::mt19937 rng(std::random_device{}());
+    std::uniform_int_distribution<int> dist(0, 35);
+    const std::string chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+    std::string secret = "orca_";
+    for (int i = 0; i < 16; ++i)
+        secret += chars[dist(rng)];
+    nlohmann::json answer;
+    kaiten::Request ask = kaiten::authorize_request(PAIRING_USERNAME, secret, true);
+    bool ok = session.call(ask.method, ask.params, answer, err, timeout_s);
+    if (!ok && answer.is_object() && answer.contains("error") && answer["error"].is_object() &&
+        answer["error"].value("code", 0) == -32602) {
+        // A firmware without chamber_blink: once more without it.
+        ask = kaiten::authorize_request(PAIRING_USERNAME, secret, false);
+        ok  = session.call(ask.method, ask.params, answer, err, timeout_s);
+    }
+    if (!ok) {
+        if (err.rfind("Timeout", 0) == 0) {
+            error_or_secret = "Timed out waiting for the confirmation on the printer.";
+            return BirdwingAuthResult::Timeout;
+        }
+        error_or_secret = "The printer refused the pairing: " + err;
+        return BirdwingAuthResult::ConnectionFailed;
+    }
+    const nlohmann::json& granted = kaiten::result_of(answer);
+    const std::string code = kaiten::local_code_from(granted);
+    if (code.empty()) {
+        std::string keys;
+        if (granted.is_object())
+            for (auto it = granted.begin(); it != granted.end(); ++it)
+                keys += (keys.empty() ? "" : ", ") + it.key();
+        BOOST_LOG_TRIVIAL(warning) << "MakerbotLink method_authorize: no code in the answer, keys: " << keys;
+        error_or_secret = "The printer confirmed, but its answer carries no code Orca can keep "
+                          "(keys: " + keys + "). Please report this with the log.";
+        return BirdwingAuthResult::ConnectionFailed;
+    }
+    session.close();
+    // 3. Prove the pairing on a new session, as every later connection does.
+    KaitenSession check;
+    if (!check.open_method(m_host, PAIRING_USERNAME, secret, code, err)) {
+        error_or_secret = "The printer confirmed, but does not accept the pairing: " + err;
+        return BirdwingAuthResult::ConnectionFailed;
+    }
+    BOOST_LOG_TRIVIAL(info) << "MakerbotLink method_authorize: paired, reauthorize accepted.";
+    error_or_secret = secret + ":" + code;
+    return BirdwingAuthResult::Success;
+}
 
 // -- Lava/Method: JSON-RPC over HTTP ------------------------------------------
 
