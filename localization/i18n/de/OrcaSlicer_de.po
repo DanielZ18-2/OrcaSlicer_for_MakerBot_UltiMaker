@@ -39114,8 +39114,8 @@ msgstr "Protokoll"
 msgid "Scanning network..."
 msgstr "Netzwerk wird durchsucht …"
 
-msgid "No MakerBot on the network yet? A Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) can be put on Wi-Fi over its USB cable: close this window and click \"Wi-Fi via USB...\" next to the host name."
-msgstr "Noch kein MakerBot im Netzwerk? Ein Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) lässt sich über sein USB-Kabel ins WLAN bringen: Schließen Sie dieses Fenster und klicken Sie neben dem Hostnamen auf \"WLAN über USB...\"."
+msgid "No MakerBot on the network yet? A Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) can be put on Wi-Fi over its USB cable: close this window and click \"Wi-Fi via USB ...\" next to the host name."
+msgstr "Noch kein MakerBot im Netzwerk? Ein Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) lässt sich über sein USB-Kabel ins WLAN bringen: Schließen Sie dieses Fenster und klicken Sie neben dem Hostnamen auf \"WLAN über USB ...\"."
 
 msgid "Rescan"
 msgstr "Erneut suchen"

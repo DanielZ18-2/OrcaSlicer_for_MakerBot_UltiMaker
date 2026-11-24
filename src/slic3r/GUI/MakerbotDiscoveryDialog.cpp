@@ -77,7 +77,7 @@ MakerbotDiscoveryDialog::MakerbotDiscoveryDialog(wxWindow* parent, int filter)
     // A Birdwing printer that is not on the network yet: Wi-Fi via USB
     m_usb_hint = new wxStaticText(this, wxID_ANY,
         _L("No MakerBot on the network yet? A Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) can be put on "
-           "Wi-Fi over its USB cable: close this window and click \"Wi-Fi via USB...\" next to the host name."));
+           "Wi-Fi over its USB cable: close this window and click \"Wi-Fi via USB ...\" next to the host name."));
     m_usb_hint->Wrap(560);
     m_usb_hint->Hide();
 

@@ -39348,7 +39348,7 @@ msgstr "Protocollo"
 msgid "Scanning network..."
 msgstr "Ricerca in rete…"
 
-msgid "No MakerBot on the network yet? A Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) can be put on Wi-Fi over its USB cable: close this window and click \"Wi-Fi via USB...\" next to the host name."
+msgid "No MakerBot on the network yet? A Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) can be put on Wi-Fi over its USB cable: close this window and click \"Wi-Fi via USB ...\" next to the host name."
 msgstr ""
 
 msgid "Rescan"
