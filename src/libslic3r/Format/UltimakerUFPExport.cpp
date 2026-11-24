@@ -59,6 +59,11 @@ struct GriffinSourceData
     // highest or that of the first extruder to print, as
     // bed_temperature_formula says. -1: not in the file.
     int first_layer_bed_temp = -1;
+    // The box of the extruding moves, in the coordinates of the file: what
+    // CuraEngine writes as PRINT.SIZE (gcodeExport.cpp, total_bounding_box_).
+    bool   has_extrusion_box = false;
+    double box_min[3] = {0., 0., 0.};
+    double box_max[3] = {0., 0., 0.};
 };
 
 // Splits "245,240" or "9.36, 9.10" into a list. Orca writes multi-value
@@ -91,21 +96,66 @@ static GriffinSourceData parse_griffin_source_data(const std::string& gcode_path
     boost::nowide::ifstream gf(gcode_path);
     if (!gf.is_open()) return d;
 
+    // Position and modes while reading: absolute XYZ (G90) and absolute E
+    // (M82) until the file says otherwise.
+    double pos[4]  = {0., 0., 0., 0.}; // X Y Z E
+    bool   rel_xyz = false;
+    bool   rel_e   = false;
+    static const std::string axes = "XYZE";
+    // The words X, Y, Z and E of a command line, without its comment.
+    auto read_words = [](const std::string& l, double (&v)[4], bool (&has)[4]) {
+        std::istringstream in(l.substr(0, l.find(';')));
+        std::string        w;
+        in >> w; // the command itself
+        while (in >> w)
+            if (const size_t a = axes.find(w[0]); a != std::string::npos) {
+                v[a]   = parse_double_safe(w.substr(1), 0.0);
+                has[a] = true;
+            }
+    };
+    auto include = [&d](const double (&p)[4]) {
+        for (int i = 0; i < 3; ++i) {
+            d.box_min[i] = d.has_extrusion_box ? std::min(d.box_min[i], p[i]) : p[i];
+            d.box_max[i] = d.has_extrusion_box ? std::max(d.box_max[i], p[i]) : p[i];
+        }
+        d.has_extrusion_box = true;
+    };
+
     std::string line;
     while (std::getline(gf, line)) {
-        // -- Filament-Akkumulation (G0/G1 mit positivem E) ---------------
-        if (line.size() >= 2 && line[0] == 'G' && (line[1] == '0' || line[1] == '1')) {
-            const size_t e_pos = line.find('E');
-            if (e_pos != std::string::npos) {
-                const size_t semi = line.find(';');
-                if (semi == std::string::npos || semi > e_pos) {
-                    const double e = parse_double_safe(line.substr(e_pos + 1), 0.0);
-                    // Relative E: retractions are negative and have to be netted out,
-                    // otherwise every prime move would count as extra filament.
-                    // Measured on spielpruefer_40mm_ABS: 3680.82 mm reported, 976.82 mm real.
-                    d.total_filament_mm += e;
-                }
+        // -- G0/G1: filament and the box of the extruding moves ----------
+        // Not G10/G11 (firmware retraction) or other G1x commands.
+        if (line.size() >= 2 && line[0] == 'G' && (line[1] == '0' || line[1] == '1') &&
+            (line.size() == 2 || line[2] == ' ' || line[2] == '\t' || line[2] == ';')) {
+            double v[4]   = {0., 0., 0., 0.};
+            bool   has[4] = {false, false, false, false};
+            read_words(line, v, has);
+            const double e_delta = has[3] ? (rel_e ? v[3] : v[3] - pos[3]) : 0.0;
+            // Relative E: retractions are negative and have to be netted out,
+            // otherwise every prime move would count as extra filament.
+            // Measured on spielpruefer_40mm_ABS: 3680.82 mm reported, 976.82 mm real.
+            d.total_filament_mm += e_delta;
+            double next[4];
+            for (int i = 0; i < 4; ++i)
+                next[i] = !has[i] ? pos[i] : (i == 3 ? (rel_e ? pos[i] : 0.) : (rel_xyz ? pos[i] : 0.)) + v[i];
+            if (e_delta > 0.0 && (has[0] || has[1])) {
+                include(pos);
+                include(next);
             }
+            std::copy(std::begin(next), std::end(next), std::begin(pos));
+            continue;
+        }
+        if (line.rfind("G90", 0) == 0) { rel_xyz = false; continue; }
+        if (line.rfind("G91", 0) == 0) { rel_xyz = true;  continue; }
+        if (line.rfind("M82", 0) == 0) { rel_e = false;   continue; }
+        if (line.rfind("M83", 0) == 0) { rel_e = true;    continue; }
+        if (line.rfind("G92", 0) == 0) {
+            double v[4]   = {0., 0., 0., 0.};
+            bool   has[4] = {false, false, false, false};
+            read_words(line, v, has);
+            for (int i = 0; i < 4; ++i)
+                if (has[i])
+                    pos[i] = v[i];
             continue;
         }
 
@@ -425,12 +475,19 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
     const GriffinSourceData data = parse_griffin_source_data(gcode_source);
     const std::vector<ExtractedThumbnail> thumbnails = extract_gcode_thumbnails(gcode_source);
 
-    double bed_x = 0.0, bed_y = 0.0;
-    if (!read_printable_area_size_mm(config, bed_x, bed_y)) { bed_x = 220.0; bed_y = 220.0; } // generischer UltiMaker-Fallback
-
-    GriffinBBox bbox; // build-volume bounding box as an approximation (no real model bounding-box tracking here)
-    bbox.update(-bed_x / 2.0, -bed_y / 2.0, 0.0);
-    bbox.update( bed_x / 2.0,  bed_y / 2.0, data.layer_height * data.num_layers);
+    // PRINT.SIZE: the box of the extruding moves in the file's coordinates.
+    // The build volume centred on 0,0 that stood here gave negative minima on
+    // the UltiMaker machines, whose origin is the front left corner
+    // (printable_area 0x0 ... 330x240). Without any extrusion, CuraEngine's
+    // own fallback, 0,0,0 to 10,10,10 (gcodeExport.cpp, getFileHeader).
+    GriffinBBox bbox;
+    if (data.has_extrusion_box) {
+        bbox.update(data.box_min[0], data.box_min[1], data.box_min[2]);
+        bbox.update(data.box_max[0], data.box_max[1], data.box_max[2]);
+    } else {
+        bbox.update(0.0, 0.0, 0.0);
+        bbox.update(10.0, 10.0, 10.0);
+    }
 
     const std::string griffin_header = build_griffin_header(config, data, bbox);
     make_generator_line_griffin_safe(gcode);
@@ -483,9 +540,9 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
 // TIME in seconds, MATERIAL in mm3 per extruder: the file's last E, 3306.66,
 // is the same amount. Written here are the lines the firmware reads: the
 // dialect from the first line, the print screen and the extruders to heat
-// from the first lines. The MIN/MAX lines are left out: this module knows the
-// build volume, not the model's bounds (build_griffin_header writes the build
-// volume), and a wrong box is worse than none.
+// from the first lines. The MIN/MAX lines are the box of the extruding moves,
+// as for PRINT.SIZE in the Griffin header; without any extrusion they are left
+// out, a wrong box being worse than none.
 
 bool add_ultigcode_header(const std::string& gcode_path, const PrintConfig& config)
 {
@@ -535,6 +592,10 @@ bool add_ultigcode_header(const std::string& gcode_path, const PrintConfig& conf
     hdr << ";MATERIAL:" << material(0) << "\n";
     hdr << ";MATERIAL2:" << material(1) << "\n";
     hdr << ";NOZZLE_DIAMETER:" << nozzle << "\n";
+    if (d.has_extrusion_box) {
+        hdr << ";MINX:" << d.box_min[0] << "\n;MINY:" << d.box_min[1] << "\n;MINZ:" << d.box_min[2] << "\n";
+        hdr << ";MAXX:" << d.box_max[0] << "\n;MAXY:" << d.box_max[1] << "\n;MAXZ:" << d.box_max[2] << "\n";
+    }
     if (!machine.empty())
         hdr << ";TARGET_MACHINE.NAME:" << machine << "\n";
 

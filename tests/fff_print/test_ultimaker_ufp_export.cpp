@@ -175,6 +175,17 @@ TEST_CASE("An S-line print becomes a .ufp package that starts with the Griffin h
         if (flavor == "griffin")
             CHECK(header_value(header, "FLAVOR") == "Griffin");
         CHECK(header_value(header, "TARGET_MACHINE.NAME") == cura_machine);
+        // The box of the print: the cube from 90 to 110 mm and its skirt, on
+        // the 200 mm plate whose origin is the front left corner.
+        for (const char *axis : {"X", "Y"}) {
+            INFO("axis " << axis);
+            CHECK(header_number(header, std::string("PRINT.SIZE.MIN.") + axis) >= 0.);
+            CHECK(header_number(header, std::string("PRINT.SIZE.MIN.") + axis) <= 90.5);
+            CHECK(header_number(header, std::string("PRINT.SIZE.MAX.") + axis) >= 109.5);
+            CHECK(header_number(header, std::string("PRINT.SIZE.MAX.") + axis) <= 200.);
+        }
+        CHECK_THAT(header_number(header, "PRINT.SIZE.MIN.Z"), WithinAbs(0.4, 1e-6));
+        CHECK_THAT(header_number(header, "PRINT.SIZE.MAX.Z"), WithinAbs(20., 0.5));
         // One extruder, one train.
         CHECK(header_value(header, "EXTRUDER_TRAIN.1.NOZZLE.DIAMETER").empty());
         CHECK(header_number(header, "PRINT.TIME") > 0.);
@@ -255,6 +266,10 @@ TEST_CASE("An UltiGCode print starts with the head the UltiMaker 2 firmware read
     CHECK_THAT(header_number(head, "NOZZLE_DIAMETER"), WithinAbs(0.6, 1e-6));
     // The print screen shows this time.
     CHECK(header_number(head, "TIME") > 0.);
+    // The box of the extruding moves, as Cura writes it.
+    CHECK(header_number(head, "MINX") >= 0.);
+    CHECK(header_number(head, "MAXX") <= 200.);
+    CHECK_THAT(header_number(head, "MAXZ"), WithinAbs(20., 0.5));
 
     // A second export step leaves the file as it is: one head only.
     CHECK(UltimakerUFPExport::add_ultigcode_header(path, print.config()));
