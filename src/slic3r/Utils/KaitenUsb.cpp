@@ -1090,8 +1090,14 @@ bool KaitenUsbSession::call(const std::string& method, const nlohmann::json& par
     kaiten_wipe(request);
     if (!written) {
         log("write failed #" + std::to_string(id) + ": " + error);
-        std::lock_guard<std::mutex> lk(m_mutex);
-        m_pending.erase(id);
+        {
+            std::lock_guard<std::mutex> lk(m_mutex);
+            m_pending.erase(id);
+        }
+        // Part of the request may be on the wire: the channel is unusable
+        // (KaitenUsbTransport::write), so later calls fail at once.
+        m_alive = false;
+        fail_all("USB write failed: " + error);
         return false;
     }
     std::unique_lock<std::mutex> lk(m_mutex);

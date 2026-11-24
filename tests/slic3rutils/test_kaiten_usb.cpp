@@ -62,6 +62,7 @@ public:
     bool   answer { true };      // false: swallow requests (timeout tests)
     bool   gone { false };       // read() reports a vanished device
     bool   noise { true };       // notifications, stale answers, camera data
+    bool   write_fails { false }; // write() fails like a USB timeout
 
     std::vector<std::string> raw_requests;
 
@@ -71,6 +72,10 @@ public:
     bool write(const std::string& data, int, std::string& error) override
     {
         std::lock_guard<std::mutex> lk(m_mutex);
+        if (write_fails) {
+            error = "fake: write timeout";
+            return false;
+        }
         raw_requests.push_back(data);
         const json req = json::parse(data, nullptr, false);
         if (req.is_discarded()) {
@@ -370,6 +375,23 @@ TEST_CASE("timeouts and a vanished device end a call", "[KaitenUsb]")
     CHECK(err == "USB device disconnected");
     CHECK_FALSE(rig.session->alive());
     CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 100));
+}
+
+TEST_CASE("a failed write ends the session", "[KaitenUsb]")
+{
+    SessionRig  rig(0);
+    json        resp;
+    std::string err;
+    REQUIRE(rig.session->call("ping", json::object(), resp, err, 5000));
+    rig.fake->write_fails = true;
+    CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 5000));
+    CHECK(err == "fake: write timeout");
+    CHECK_FALSE(rig.session->alive());
+    rig.fake->write_fails = false;
+    const size_t sent = rig.fake->raw_requests.size();
+    CHECK_FALSE(rig.session->call("network_state", json::object(), resp, err, 1000));
+    CHECK(err.find("USB write failed") != std::string::npos);
+    CHECK(rig.fake->raw_requests.size() == sent); // nothing more goes out
 }
 
 TEST_CASE("kaiten results and errors are read defensively", "[KaitenUsb]")
