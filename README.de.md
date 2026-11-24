@@ -25,28 +25,36 @@ Lade das Build für dein Betriebssystem von der **[Releases](../../releases)**-S
 
 ## Was dieser Fork ergänzt
 
-- **Ausgabeformate:** `.makerbot` (Birdwing), `.x3g` (Legacy / Sailfish), `.ufp` (UltiMaker)
-- **Netzwerkdruck + ein Geräte-Tab:** Live-Telemetrie, Webcam, Drucksteuerung (Pause / Fortsetzen / Abbrechen), globale Z-Offset-Anpassung und ein Druckstart mit Kamera-Bestätigung der freien Druckplatte
+Basis: **OrcaSlicer 2.5.2**.
+
+- **Ausgabeformate:** `.makerbot` (Birdwing, Method- und Sketch-Reihe), `.x3g` (Legacy / Sailfish), `.ufp` (UltiMaker 2+ Connect, 3, S-Reihe, Factor), UltiGCode-`.gcode` (UltiMaker-2-Familie) und schlichtes `.gcode` (UltiMaker Original / Original+)
+- **Netzwerkdruck + ein Geräte-Tab** für MakerBot-Birdwing-Drucker: Live-Telemetrie, Webcam, Drucksteuerung (Pause / Fortsetzen / Abbrechen), globale Z-Offset-Anpassung und ein Druckstart mit Kamera-Bestätigung der freien Druckplatte
 - **Vendor-Profile** für die MakerBot- & UltiMaker-Palette (Drucker / Prozess / Filament)
-- **Z-Offset-Kalibrierung** mit aufgedruckten Wert-Fähnchen am Testmodell
-- **Oberfläche in 21 Sprachen übersetzt**
+- **Z-Offset-Kalibrierung** (*Kalibrierung → Z-Offset*): Felder für die erste Schicht in verschiedenen Höhen, jedes mit aufgedrucktem Wert-Fähnchen
+- **Oberfläche in 23 Sprachen**
 
 ## Unterstützte Drucker
 
-- **MakerBot Birdwing:** Replicator Z18, Replicator+, Replicator Mini, Mini+, 5th Gen, Method / Lava
-- **Legacy MakerBot / Sailfish** (über `.x3g`)
-- **UltiMaker** (über `.ufp` / REST)
+39 Modelle; die vollständige Liste mit Bauraum, Düsen und Dateiformat steht in [doc/SUPPORTED_PRINTERS.md](doc/SUPPORTED_PRINTERS.md).
+
+- **MakerBot Birdwing** (`.makerbot`): Replicator Z18, Replicator+, Replicator Mini, Mini+, 5th Gen
+- **MakerBot Method-Reihe** (`.makerbot`): Method, Method X, Method X Carbon Fiber, Method XL
+- **MakerBot Sketch-Reihe** (`.makerbot`): Sketch, Sketch Large, Sketch Sprint
+- **Legacy MakerBot / Sailfish** (`.x3g`): Cupcake CNC, Thing-O-Matic, Replicator Original und Dual, Replicator 2, Replicator 2X
+- **UltiMaker:** Original / Original+ (`.gcode`), die UltiMaker-2-Familie (UltiGCode-`.gcode`), 2+ Connect, 3, S-Reihe und Factor (`.ufp`) sowie die Method-Reihe
+
+Filamente auf diesen Druckern kalibrieren: [doc/Kalibrierung_MakerBot_UltiMaker.md](doc/Kalibrierung_MakerBot_UltiMaker.md).
 
 ## Verifikationsstatus — bitte lesen
 
 Ehrlich, was belegt ist und was nicht:
 
 - **Am Gerät verifiziert:** Replicator **Z18** (Birdwing) und Replicator **2X** (Legacy) — auf echten Maschinen gedruckt und bestätigt.
-- **Aus der Firmware abgeleitet, NOCH NICHT am Gerät getestet:** alle anderen Modelle. Ihre Einstellungen (Bauraum, Parkposition, Druckende-Verhalten) sind direkt aus der Hersteller-Firmware ausgelesen, brauchen aber noch reale Bestätigung. **Wenn du einen dieser Drucker besitzt, sind deine Testberichte genau das, was dieser Fork braucht.**
+- **Aus der Firmware abgeleitet, NOCH NICHT am Gerät getestet:** alle anderen Modelle, darunter jeder UltiMaker-Drucker sowie die Sketch- und die Method-Reihe. Netzwerkdruck und Geräte-Tab sind nur am Replicator Z18 getestet. Ihre Einstellungen (Bauraum, Parkposition, Druckende-Verhalten) sind direkt aus der Hersteller-Firmware ausgelesen, brauchen aber noch reale Bestätigung. **Wenn du einen dieser Drucker besitzt, sind deine Testberichte genau das, was dieser Fork braucht.**
 
 ## Übersetzungen
 
-Die Oberfläche ist in 21 Sprachen übersetzt. **Deutsch** ist muttersprachliche Qualität, **Englisch** ist die Quellsprache. Die übrigen **19 Sprachen sind maschinengestützt** und zur Community-Prüfung markiert — Korrekturen per Issue oder Pull Request sind sehr willkommen. Am dringendsten brauchen eine muttersprachliche Prüfung: **Thai, Vietnamesisch, Litauisch und Ungarisch**.
+Die Oberfläche gibt es in 23 Sprachen. **Englisch** ist die Quellsprache, **Deutsch** ist muttersprachliche Qualität. In 20 der übrigen 21 Sprachen sind die Texte dieses Forks **maschinengestützt** und zur Community-Prüfung markiert — Korrekturen per Issue oder Pull Request sind sehr willkommen. Am dringendsten brauchen eine muttersprachliche Prüfung: **Thai, Vietnamesisch, Litauisch und Ungarisch**. **Baskisch**, neu mit OrcaSlicer 2.5, hat nur OrcaSlicers eigene Übersetzungen; die Texte des Forks erscheinen dort auf Englisch.
 
 ## Status & Fahrplan
 

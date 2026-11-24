@@ -25,28 +25,36 @@ Download the build for your operating system from the **[Releases](../../release
 
 ## What this fork adds
 
-- **Output formats:** `.makerbot` (Birdwing), `.x3g` (legacy / Sailfish), `.ufp` (UltiMaker)
-- **Network printing + a Device tab:** live telemetry, webcam, print controls (pause / resume / cancel), global Z-offset adjustment, and a start-print flow with an on-camera build-plate confirmation
+Based on **OrcaSlicer 2.5.2**.
+
+- **Output formats:** `.makerbot` (Birdwing, Method and Sketch series), `.x3g` (legacy / Sailfish), `.ufp` (UltiMaker 2+ Connect, 3, S series, Factor), UltiGCode `.gcode` (UltiMaker 2 family) and plain `.gcode` (UltiMaker Original / Original+)
+- **Network printing + a Device tab** for MakerBot Birdwing printers: live telemetry, webcam, print controls (pause / resume / cancel), global Z-offset adjustment, and a start-print flow with an on-camera build-plate confirmation
 - **Vendor profiles** for the MakerBot & UltiMaker range (machine / process / filament)
-- **Z-offset calibration** with printed value flags on the test model
-- **User interface translated into 21 languages**
+- **Z-offset calibration** (*Calibration → Z offset*): first-layer patches at different heights, each with a printed value flag
+- **User interface in 23 languages**
 
 ## Supported printers
 
-- **MakerBot Birdwing:** Replicator Z18, Replicator+, Replicator Mini, Mini+, 5th Gen, Method / Lava
-- **Legacy MakerBot / Sailfish** (via `.x3g`)
-- **UltiMaker** (via `.ufp` / REST)
+39 models; the full list with build volumes, nozzles and file formats is in [doc/SUPPORTED_PRINTERS.md](doc/SUPPORTED_PRINTERS.md).
+
+- **MakerBot Birdwing** (`.makerbot`): Replicator Z18, Replicator+, Replicator Mini, Mini+, 5th Gen
+- **MakerBot Method series** (`.makerbot`): Method, Method X, Method X Carbon Fiber, Method XL
+- **MakerBot Sketch series** (`.makerbot`): Sketch, Sketch Large, Sketch Sprint
+- **Legacy MakerBot / Sailfish** (`.x3g`): Cupcake CNC, Thing-O-Matic, Replicator Original and Dual, Replicator 2, Replicator 2X
+- **UltiMaker:** Original / Original+ (`.gcode`), the UltiMaker 2 family (UltiGCode `.gcode`), 2+ Connect, 3, S series and Factor (`.ufp`), and the Method series
+
+How to calibrate filaments on these printers: [doc/Calibration_MakerBot_UltiMaker.md](doc/Calibration_MakerBot_UltiMaker.md).
 
 ## Verification status — please read
 
 Being honest about what is proven and what is not:
 
 - **Hardware-verified:** Replicator **Z18** (Birdwing) and Replicator **2X** (legacy) — printed and confirmed on real machines.
-- **Firmware-derived, NOT yet hardware-tested:** all other models. Their settings (build volume, park position, end-of-print behaviour) are read directly from the manufacturer firmware, but they still need real-world confirmation. **If you own one of these printers, your test reports are exactly what this fork needs.**
+- **Firmware-derived, NOT yet hardware-tested:** all other models, including every UltiMaker printer and the Sketch and Method series. Network printing and the Device tab are tested on the Replicator Z18 only. Their settings (build volume, park position, end-of-print behaviour) are read directly from the manufacturer firmware, but they still need real-world confirmation. **If you own one of these printers, your test reports are exactly what this fork needs.**
 
 ## Translations
 
-The interface is translated into 21 languages. **German** is native quality and **English** is the source language. The other **19 languages are machine-assisted** and marked for community review — corrections via issue or pull request are very welcome. The ones that most need a native review are **Thai, Vietnamese, Lithuanian, and Hungarian**.
+The interface is available in 23 languages. **English** is the source language and **German** is native quality. In 20 of the other 21 languages this fork's own texts are **machine-assisted** and marked for community review — corrections via issue or pull request are very welcome. The ones that most need a native review are **Thai, Vietnamese, Lithuanian, and Hungarian**. **Basque**, new with OrcaSlicer 2.5, has OrcaSlicer's own translations only; the fork's texts appear in English there.
 
 ## Status & roadmap
 
