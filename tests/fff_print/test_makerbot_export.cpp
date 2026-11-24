@@ -505,3 +505,42 @@ TEST_CASE("A change to T1 stops the export for a MakerBot with one extruder", "[
         }
     }
 }
+
+// Arcs stop a MakerBot export, and the reason reaches the user as an
+// ExportError instead of the log alone. Without translations the text is
+// the English one.
+TEST_CASE("Arcs stop the MakerBot export with a message the user sees", "[MakerBotExport]")
+{
+    const auto [flavor, bot_type] = GENERATE(table<std::string, std::string>({
+        {"makerbot_birdwing", "z18_6"},
+        {"makerbot_lava", "lava_f"},
+    }));
+    DYNAMIC_SECTION(bot_type) {
+        ScopedTemporaryDir dir;
+        const std::string gcode_path = (dir.path() / "arc.gcode").string();
+        {
+            boost::nowide::ofstream out(gcode_path);
+            out << ";TYPE:Custom\nG90\nM83\nG1 Z.2 F600\nG1 E2 F300\n"
+                   ";LAYER_CHANGE\n;Z:0.2\n;TYPE:Outer wall\n"
+                   "G1 X100 Y100 F3000\nG2 X110 Y110 I5 J5 E.8 F1200\n";
+        }
+        DynamicPrintConfig dynamic = DynamicPrintConfig::full_print_config();
+        dynamic.set_deserialize_strict({
+            {"printable_area", "0x0,200x0,200x200,0x200"},
+            {"gcode_flavor", flavor},
+            {"makerbot_bot_type", bot_type},
+        });
+        PrintConfig config;
+        config.apply(dynamic, true);
+        std::string message;
+        try {
+            MakerBotExport::pack_to_archive(gcode_path, config);
+        } catch (const Slic3r::ExportError &e) {
+            message = e.what();
+        }
+        CHECK(message.find("The MakerBot file was not written") != std::string::npos);
+        CHECK(message.find("Arc fitting") != std::string::npos);
+        CHECK(boost::filesystem::exists(gcode_path));
+        CHECK_FALSE(boost::filesystem::exists(dir.path() / "arc.makerbot"));
+    }
+}

@@ -18,6 +18,8 @@
 //  9. Coordinates:    full float precision (no integer rounding)
 
 #include "MakerBotToolpath.hpp"
+#include "libslic3r/I18N.hpp"
+#include "libslic3r/format.hpp"
 #include "libslic3r/LocalesUtils.hpp"
 
 #include <fstream>
@@ -321,11 +323,11 @@ std::string gcode_to_birdwing_jsontoolpath(
     // make_move_params() puts 0.0 on both axes for an unknown tool, so the
     // moves are written as travels and the object prints as air. Refuse.
     if (max_tool_seen > 1) {
-        error = "This job uses extruder T" + std::to_string(max_tool_seen) +
-                ", but the MakerBot toolpath format supports two extruders "
-                "(T0 and T1) only. A project file may have brought more "
-                "filaments than this printer has extruders. Load the objects "
-                "individually and assign filaments 1 and 2 only.";
+        error = Slic3r::format(_u8L("This job uses extruder T%1%, but the MakerBot toolpath format "
+                                    "supports two extruders (T0 and T1) only. A project file may have "
+                                    "brought more filaments than this printer has extruders. Load the "
+                                    "objects individually and assign filaments 1 and 2 only."),
+                               max_tool_seen);
         return "";
     }
 
@@ -621,9 +623,8 @@ std::string gcode_to_birdwing_jsontoolpath(
         // instead. Guard against a user enabling "Arc fitting" in the UI - the
         // MakerBot profiles ship it disabled.
         if (cmd == "G2" || cmd == "G3") {
-            error = "Arc fitting (G2/G3) is not supported by the MakerBot "
-                    "toolpath format. Disable 'Arc fitting' in Quality > "
-                    "Precision and slice again.";
+            error = _u8L("Arc fitting (G2/G3) is not supported by the MakerBot toolpath format. "
+                         "Disable 'Arc fitting' in Quality > Precision and slice again.");
             BOOST_LOG_TRIVIAL(error) << "MakerBotToolpath: " << error;
             return {};
         }

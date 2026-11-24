@@ -1287,6 +1287,15 @@ static bool write_zip(const std::string& out_path,
 
 // -- pack_makerbot_birdwing (Birdwing / 5th Gen) -----------------------------
 
+// Every reason the MakerBot export stops reaches the user, as an ExportError
+// the G-code exporter reports. It used to go to the log only, and the user
+// found a G-code where a .makerbot should be.
+[[noreturn]] static void refuse(const std::string& reason)
+{
+    BOOST_LOG_TRIVIAL(error) << "MakerBotExport: " << reason;
+    throw Slic3r::ExportError(Slic3r::format(_u8L("The MakerBot file was not written: %1%"), reason));
+}
+
 // A printer with one extruder cannot follow a tool change to a second one:
 // the Birdwing toolpath would put the second filament on its only nozzle, a
 // Sketch would get a "T1" it cannot run. Like arcs, the export stops - here
@@ -1350,10 +1359,8 @@ static bool pack_makerbot_birdwing(const std::string& gcode_path,
     const std::string toolpath_json = gcode_to_birdwing_jsontoolpath(
         gcode_path, bv, header.layer_height, tp_error, &tp_stats);
 
-    if (toolpath_json.empty()) {
-        BOOST_LOG_TRIVIAL(error) << "MakerBotExport: toolpath conversion failed: " << tp_error;
-        return false;
-    }
+    if (toolpath_json.empty())
+        refuse(tp_error.empty() ? std::string("the toolpath conversion failed") : tp_error);
 
     // 3. Count commands for meta.json
     int command_count = 0;
@@ -1406,10 +1413,8 @@ static bool pack_makerbot_birdwing(const std::string& gcode_path,
         {"isometric_thumbnail_120x120.png",{120,  120}}
     });
 
-    if (!write_zip(archive_path, entries)) {
-        BOOST_LOG_TRIVIAL(error) << "MakerBotExport: failed to write archive: " << archive_path;
-        return false;
-    }
+    if (!write_zip(archive_path, entries))
+        refuse("could not write " + archive_path);
 
     BOOST_LOG_TRIVIAL(info) << "MakerBotExport: Birdwing archive created: " << archive_path
         << " [" << header.duration_s << "s, "
@@ -1429,7 +1434,7 @@ static bool pack_makerbot_lava(const std::string& gcode_path,
     std::string gcode;
     {
         std::ifstream f(gcode_path, std::ios::binary);
-        if (!f.is_open()) return false;
+        if (!f.is_open()) refuse("could not read " + gcode_path);
         gcode.assign(std::istreambuf_iterator<char>(f), {});
     }
 
@@ -1473,10 +1478,8 @@ static bool pack_makerbot_lava(const std::string& gcode_path,
         refuse_second_extruder(gcode_path);
         const MakerBotCoords::BedCentre centre = MakerBotCoords::bed_centre(config);
         if (!centre.valid) {
-            BOOST_LOG_TRIVIAL(error)
-                << "MakerBotExport: printer profile has no usable printable_area - "
-                   "refusing to pack print.gcode in corner coordinates";
-            return false;
+            refuse("the printer profile has no usable printable area, so print.gcode "
+                   "cannot be moved to the machine origin");
         }
         gcode = MakerBotCoords::to_machine_coordinates(gcode, centre);
         BOOST_LOG_TRIVIAL(info)
@@ -1520,11 +1523,8 @@ static bool pack_makerbot_lava(const std::string& gcode_path,
         toolpath_json = gcode_to_birdwing_jsontoolpath(
             gcode_path, bv, header.layer_height, tp_error, &tp_stats,
             /*lava_format=*/true);
-        if (toolpath_json.empty()) {
-            BOOST_LOG_TRIVIAL(error)
-                << "MakerBotExport: Lava toolpath conversion failed: " << tp_error;
-            return false;
-        }
+        if (toolpath_json.empty())
+            refuse(tp_error.empty() ? std::string("the toolpath conversion failed") : tp_error);
     }
 
     const nlohmann::json meta = build_lava_meta(
@@ -1551,10 +1551,8 @@ static bool pack_makerbot_lava(const std::string& gcode_path,
         {"isometric_thumbnail_640x640.png",{640,  640}}
     });
 
-    if (!write_zip(archive_path, entries)) {
-        BOOST_LOG_TRIVIAL(error) << "MakerBotExport: failed to write Lava archive: " << archive_path;
-        return false;
-    }
+    if (!write_zip(archive_path, entries))
+        refuse("could not write " + archive_path);
 
     BOOST_LOG_TRIVIAL(info) << "MakerBotExport: Lava archive created: " << archive_path;
     return true;
@@ -1604,9 +1602,7 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
             fs::rename(gcode_path, gcode_source);
             used_temp_source = true;
         } catch (const std::exception& e) {
-            BOOST_LOG_TRIVIAL(warning) << "MakerBotExport: could not stage temp G-code for "
-                << gcode_path << ": " << e.what();
-            return {};
+            refuse("could not stage the G-code " + gcode_path + ": " + e.what());
         }
     }
 
@@ -1627,11 +1623,10 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
     }
 
     if (!ok) {
-        BOOST_LOG_TRIVIAL(error) << "MakerBotExport: packing failed for " << gcode_source;
         if (used_temp_source) {
             try { fs::rename(gcode_source, gcode_path); } catch (...) {}
         }
-        return {};
+        refuse("packing failed for " + gcode_source);
     }
 
     // Diagnostics: keep the intermediate G-code next to the archive when

@@ -932,8 +932,12 @@ void BackgroundSlicingProcess::finalize_gcode()
                 const std::string _arch2 = GPXExport::pack_to_archive(export_path, m_fff_print->config());
                 if (!_arch2.empty())
                     BOOST_LOG_TRIVIAL(info) << "GPXExport: archive at " << _arch2;
-                else
+                else {
+                    // MakerBot / UltiMaker Fork: a MakerBot export that fails is an
+                    // error the user sees, as for .makerbot (MakerBotExport throws).
                     BOOST_LOG_TRIVIAL(warning) << "GPXExport: failed for " << export_path;
+                    throw Slic3r::ExportError(_u8L("The .x3g file for this MakerBot was not written. The log names the reason."));
+                }
             }
         }
         break; // no error
@@ -1028,8 +1032,12 @@ void BackgroundSlicingProcess::export_gcode()
                 const std::string _arch = GPXExport::pack_to_archive(export_path, m_fff_print->config());
                 if (!_arch.empty())
                     BOOST_LOG_TRIVIAL(info) << "GPXExport: archive created at " << _arch;
-                else
+                else {
+                    // MakerBot / UltiMaker Fork: a MakerBot export that fails is an
+                    // error the user sees, as for .makerbot (MakerBotExport throws).
                     BOOST_LOG_TRIVIAL(warning) << "GPXExport: failed for " << export_path;
+                    throw Slic3r::ExportError(_u8L("The .x3g file for this MakerBot was not written. The log names the reason."));
+                }
             }
         }
         break; // no error
