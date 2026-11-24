@@ -158,6 +158,8 @@ struct HeaderData
     int         textured_plate_temp          = -1;
     int         textured_cool_plate_temp     = -1;
     int         supertack_plate_temp         = -1;
+    // support_multi_bed_types: 0 = the printer has no heated platform, -1 = key absent
+    int         multi_bed_types              = -1;
     std::string curr_bed_type;
     bool        saw_filament_retraction_speed = false;
     // Filament overrides (Orca serialises them as nullable per-filament
@@ -464,6 +466,7 @@ static HeaderData parse_header(const std::string& gcode_path, const PrintConfig&
         else if (key == "textured_cool_plate_temp") h.textured_cool_plate_temp  = parse_int_safe(val, 0);
         else if (key == "supertack_plate_temp") h.supertack_plate_temp          = parse_int_safe(val, 0);
         else if (key == "curr_bed_type")       h.curr_bed_type                  = val;
+        else if (key == "support_multi_bed_types") h.multi_bed_types            = parse_int_safe(val, -1);
         else if (key == "travel_speed_z")      h.travel_speed_z                = parse_double_safe(val, h.travel_speed_z);
         else if (key.find("estimated printing time") != std::string::npos)
                                                h.duration_s                    = std::max(h.duration_s, hms_to_seconds(val));
@@ -498,6 +501,16 @@ static HeaderData parse_header(const std::string& gcode_path, const PrintConfig&
         if (sel < 0) sel = h.hot_plate_temp;          // fallback, unchanged
         if (sel >= 0) h.bed_temperature = sel;
     }
+
+    // A printer without a heated platform gets none in the metadata either.
+    // The MakerBot profiles mark such a printer with support_multi_bed_types
+    // = 0 (Birdwing, Method, Method X). Orca then hides the plate choice, but
+    // curr_bed_type keeps the plate the project had: a Z18 file said
+    // platform_temperature = 60 with PLA. MakerBot Print's machine.json has
+    // platform_temperature null for these printers. Without the key (older
+    // files, another slicer) the plate temperature stays as before.
+    if (h.multi_bed_types == 0)
+        h.bed_temperature = 0;
 
     // Effective retract rate = min(process, filament_limit)
     // The cap may only apply when the filament profile actually

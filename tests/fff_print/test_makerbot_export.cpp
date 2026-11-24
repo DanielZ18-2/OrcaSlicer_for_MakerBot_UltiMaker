@@ -87,6 +87,7 @@ TEST_CASE("A Birdwing print becomes a .makerbot archive with a toolpath and its 
     const std::string archive    = pack_sliced_cube(makerbot_config({
         {"gcode_flavor", "makerbot_birdwing"},
         {"makerbot_bot_type", "z18_6"},
+        {"support_multi_bed_types", "1"},
     }), gcode_path);
 
     REQUIRE(archive == (dir.path() / "cube.makerbot").string());
@@ -176,9 +177,34 @@ TEST_CASE("The platform temperature in the metadata is the one of the plate the 
             {"textured_cool_plate_temp", "40"},
             {"supertack_plate_temp", "50"},
             {"curr_bed_type", plate},
+            {"support_multi_bed_types", "1"},
         }), (dir.path() / "cube.gcode").string());
 
         CHECK(meta_json(Test::zip_entries(archive)).at("platform_temperature").get<int>() == expected);
+    }
+}
+
+// A printer without a heated platform has support_multi_bed_types = 0 in its
+// profile. The plate choice is hidden then, and curr_bed_type is whatever the
+// project had: the platform temperature must be 0 whatever plate it names.
+TEST_CASE("A MakerBot without a heated platform gets platform temperature 0", "[MakerBotExport]")
+{
+    const auto [flavor, bot_type, model] = GENERATE(table<std::string, std::string, std::string>({
+        {"makerbot_birdwing", "z18_6", "MakerBot Replicator Z18"},
+        {"makerbot_lava", "lava_f", "MakerBot Method X"},
+    }));
+    DYNAMIC_SECTION(model) {
+        ScopedTemporaryDir dir;
+        const std::string archive = pack_sliced_cube(makerbot_config({
+            {"gcode_flavor", flavor},
+            {"makerbot_bot_type", bot_type},
+            {"printer_model", model},
+            {"support_multi_bed_types", "0"},
+            {"curr_bed_type", "High Temp Plate"},
+            {"hot_plate_temp", "100"},
+        }), (dir.path() / "cube.gcode").string());
+
+        CHECK(meta_json(Test::zip_entries(archive)).at("platform_temperature").get<int>() == 0);
     }
 }
 
