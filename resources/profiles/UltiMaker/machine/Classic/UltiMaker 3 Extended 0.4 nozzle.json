@@ -41,7 +41,7 @@
 		"0",
 		"0"
 	],
-	"host_type": "ultimakerlink",
+	"host_type": "ultimaker",
 	"printer_vendor": "UltiMaker",
 	"makerbot_bot_type": "",
 	"printer_structure": "corexy",
