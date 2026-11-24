@@ -32,6 +32,26 @@ else
   echo "WARNUNG: $CACHE fehlt - build/ ist nicht konfiguriert."
 fi
 
+# ---------------------------------------------------------------------------
+# Waechter: dieses Skript gehoert zum 2.4.2-Baum ~/Orca_Dev.
+#
+# Gefunden beim Port auf 2.5 (Gremium 08.11.): der Bau unten wechselt fest
+# nach ~/Orca_Dev und spiegelt danach dessen Profile nach
+# ~/.config/OrcaSlicer/system. Mit dem Port liegt eine Kopie dieses Skripts
+# auch im 2.5-Baum (~/Orca_Dev25). Von dort aufgerufen, baute es den
+# 2.4.2-Baum, ersetzte die Systemprofile durch dessen Stand und meldete
+# Erfolg. Der 2.5-Baum baut mit seinem eigenen Bauskript.
+# ---------------------------------------------------------------------------
+SOLL=$(cd ~/Orca_Dev 2>/dev/null && pwd -P || true)
+if [ -z "$SOLL" ] || [ "$BAUM" != "$SOLL" ]; then
+  echo "FEHLER: build_and_sync.sh gehoert zum 2.4.2-Baum ~/Orca_Dev,"
+  echo "        dieses Skript liegt in  $BAUM."
+  echo "        Aus einem anderen Baum (etwa ~/Orca_Dev25) wuerde es den"
+  echo "        2.4.2-Baum bauen und dessen Profile nach"
+  echo "        ~/.config/OrcaSlicer/system kopieren. Abbruch."
+  exit 1
+fi
+
 cd ~/Orca_Dev
 
 # ---------------------------------------------------------------------------
