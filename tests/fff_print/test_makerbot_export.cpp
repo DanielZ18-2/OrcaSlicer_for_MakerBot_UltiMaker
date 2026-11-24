@@ -20,6 +20,7 @@
 #include "test_utils.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -542,5 +543,58 @@ TEST_CASE("Arcs stop the MakerBot export with a message the user sees", "[MakerB
         CHECK(message.find("Arc fitting") != std::string::npos);
         CHECK(boost::filesystem::exists(gcode_path));
         CHECK_FALSE(boost::filesystem::exists(dir.path() / "arc.makerbot"));
+    }
+}
+
+// A G-code must not stay under the name of the archive it could not become.
+TEST_CASE("The G-code of an aborted MakerBot export moves to a free .gcode name", "[MakerBotExport]")
+{
+    ScopedTemporaryDir dir;
+    auto write = [](const boost::filesystem::path &p, const std::string &text) {
+        boost::nowide::ofstream out(p.string());
+        out << text;
+    };
+    auto read = [](const boost::filesystem::path &p) {
+        boost::nowide::ifstream in(p.string());
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    SECTION("a free name") {
+        write(dir.path() / "part.makerbot", "G1 X1\n");
+        const std::string kept = MakerBotExport::set_gcode_aside((dir.path() / "part.makerbot").string(),
+                                                                 (dir.path() / "part.makerbot").string());
+        CHECK(kept == (dir.path() / "part.gcode").string());
+        CHECK_FALSE(boost::filesystem::exists(dir.path() / "part.makerbot"));
+        CHECK(read(dir.path() / "part.gcode") == "G1 X1\n");
+    }
+    SECTION("never over an existing file") {
+        write(dir.path() / "part.gcode", "old\n");
+        write(dir.path() / "part-1.gcode", "older\n");
+        write(dir.path() / "part.x3g", "G1 X2\n");
+        const std::string kept = MakerBotExport::set_gcode_aside((dir.path() / "part.x3g").string(),
+                                                                 (dir.path() / "part.x3g").string());
+        CHECK(kept == (dir.path() / "part-2.gcode").string());
+        CHECK(read(dir.path() / "part.gcode") == "old\n");
+        CHECK(read(dir.path() / "part-1.gcode") == "older\n");
+        CHECK(read(dir.path() / "part-2.gcode") == "G1 X2\n");
+    }
+    SECTION("an export to the .makerbot name names where the G-code went") {
+        const boost::filesystem::path target = dir.path() / "arc.makerbot";
+        write(target, ";TYPE:Custom\nG90\nM83\nG1 Z.2 F600\n;LAYER_CHANGE\n;Z:0.2\n;TYPE:Outer wall\n"
+                      "G1 X100 Y100 F3000\nG2 X110 Y110 I5 J5 E.8 F1200\n");
+        DynamicPrintConfig dynamic = DynamicPrintConfig::full_print_config();
+        dynamic.set_deserialize_strict({{"printable_area", "0x0,200x0,200x200,0x200"},
+                                        {"gcode_flavor", "makerbot_birdwing"},
+                                        {"makerbot_bot_type", "z18_6"}});
+        PrintConfig config;
+        config.apply(dynamic, true);
+        std::string message;
+        try {
+            MakerBotExport::pack_to_archive(target.string(), config);
+        } catch (const Slic3r::ExportError &e) {
+            message = e.what();
+        }
+        CHECK(message.find((dir.path() / "arc.gcode").string()) != std::string::npos);
+        CHECK_FALSE(boost::filesystem::exists(target));
+        CHECK(boost::filesystem::exists(dir.path() / "arc.gcode"));
     }
 }

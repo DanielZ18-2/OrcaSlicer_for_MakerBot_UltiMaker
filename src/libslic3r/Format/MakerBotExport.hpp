@@ -51,6 +51,17 @@ std::string get_archive_extension(GCodeFlavor flavor);
 //
 // Returns the path of the created archive on success,
 // or an empty string if packing was not needed or failed.
+// After an aborted export the G-code at `gcode` must not stay under the name
+// of the archive `target` (.makerbot, .x3g): it moves to "<stem>.gcode" next
+// to target, or "<stem>-1.gcode", "<stem>-2.gcode" and so on, never over an
+// existing file. Returns the new path; empty when the move failed and the
+// G-code was removed instead.
+std::string set_gcode_aside(const std::string& gcode, const std::string& target);
+
+// The text an export error appends for set_gcode_aside(): where the G-code is
+// now, or that it was removed.
+std::string gcode_aside_note(const std::string& kept);
+
 std::string pack_to_archive(const std::string &gcode_path,
                              const PrintConfig &config);
 

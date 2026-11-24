@@ -1560,6 +1560,37 @@ static bool pack_makerbot_lava(const std::string& gcode_path,
 
 // -- Public entry point -------------------------------------------------------
 
+std::string set_gcode_aside(const std::string& gcode, const std::string& target)
+{
+    namespace fs = boost::filesystem;
+    boost::system::error_code ec;
+    if (!fs::exists(gcode, ec))
+        return {};
+    const fs::path    t(target);
+    const std::string stem = t.stem().string();
+    for (int i = 0; i < 1000; ++i) {
+        const fs::path candidate = t.parent_path() / (i == 0 ? stem + ".gcode" : stem + "-" + std::to_string(i) + ".gcode");
+        // rename() would replace an existing file: take the next free name.
+        if (fs::exists(candidate, ec) || ec)
+            continue;
+        fs::rename(gcode, candidate, ec);
+        if (!ec) {
+            BOOST_LOG_TRIVIAL(info) << "MakerBotExport: G-code of the aborted export kept as " << candidate.string();
+            return candidate.string();
+        }
+        BOOST_LOG_TRIVIAL(warning) << "MakerBotExport: could not rename " << gcode << ": " << ec.message();
+        break;
+    }
+    fs::remove(gcode, ec);
+    return {};
+}
+
+std::string gcode_aside_note(const std::string& kept)
+{
+    return kept.empty() ? _u8L("The G-code could not be renamed and was removed.")
+                        : Slic3r::format(_u8L("The G-code was kept as %1%."), kept);
+}
+
 std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& config)
 {
     namespace fs = boost::filesystem;
@@ -1602,7 +1633,8 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
             fs::rename(gcode_path, gcode_source);
             used_temp_source = true;
         } catch (const std::exception& e) {
-            refuse("could not stage the G-code " + gcode_path + ": " + e.what());
+            refuse("could not stage the G-code " + gcode_path + ": " + e.what() + ". " +
+                   gcode_aside_note(set_gcode_aside(gcode_path, gcode_path)));
         }
     }
 
@@ -1614,19 +1646,24 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
             // gcfMakerBotBirdwing (and anything else -> try Birdwing)
             ok = pack_makerbot_birdwing(gcode_source, archive_path, config, project_name);
         }
+    } catch (const Slic3r::ExportError& e) {
+        // A refused export leaves the G-code where it was - but never under
+        // the .makerbot name, where a printer would take it for an archive.
+        if (used_temp_source)
+            throw Slic3r::ExportError(std::string(e.what()) + " " +
+                                      gcode_aside_note(set_gcode_aside(gcode_source, gcode_path)));
+        throw;
     } catch (...) {
-        // A refused export leaves the G-code where it was.
-        if (used_temp_source) {
-            try { fs::rename(gcode_source, gcode_path); } catch (...) {}
-        }
+        if (used_temp_source)
+            set_gcode_aside(gcode_source, gcode_path);
         throw;
     }
 
     if (!ok) {
-        if (used_temp_source) {
-            try { fs::rename(gcode_source, gcode_path); } catch (...) {}
-        }
-        refuse("packing failed for " + gcode_source);
+        std::string reason = "packing failed for " + gcode_path;
+        if (used_temp_source)
+            reason += ". " + gcode_aside_note(set_gcode_aside(gcode_source, gcode_path));
+        refuse(reason);
     }
 
     // Diagnostics: keep the intermediate G-code next to the archive when

@@ -936,7 +936,11 @@ void BackgroundSlicingProcess::finalize_gcode()
                     // MakerBot / UltiMaker Fork: a MakerBot export that fails is an
                     // error the user sees, as for .makerbot (MakerBotExport throws).
                     BOOST_LOG_TRIVIAL(warning) << "GPXExport: failed for " << export_path;
-                    throw Slic3r::ExportError(_u8L("The .x3g file for this MakerBot was not written. The log names the reason."));
+                    std::string _text = _u8L("The .x3g file for this MakerBot was not written. The log names the reason.");
+                    // GPX puts the G-code back under the .x3g name: move it to a .gcode name.
+                    if (boost::filesystem::path(export_path).extension() == ".x3g")
+                        _text += " " + MakerBotExport::gcode_aside_note(MakerBotExport::set_gcode_aside(export_path, export_path));
+                    throw Slic3r::ExportError(_text);
                 }
             }
         }
@@ -1036,7 +1040,11 @@ void BackgroundSlicingProcess::export_gcode()
                     // MakerBot / UltiMaker Fork: a MakerBot export that fails is an
                     // error the user sees, as for .makerbot (MakerBotExport throws).
                     BOOST_LOG_TRIVIAL(warning) << "GPXExport: failed for " << export_path;
-                    throw Slic3r::ExportError(_u8L("The .x3g file for this MakerBot was not written. The log names the reason."));
+                    std::string _text = _u8L("The .x3g file for this MakerBot was not written. The log names the reason.");
+                    // GPX puts the G-code back under the .x3g name: move it to a .gcode name.
+                    if (boost::filesystem::path(export_path).extension() == ".x3g")
+                        _text += " " + MakerBotExport::gcode_aside_note(MakerBotExport::set_gcode_aside(export_path, export_path));
+                    throw Slic3r::ExportError(_text);
                 }
             }
         }
