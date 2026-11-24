@@ -3,8 +3,10 @@
 // network_state -> wifi_scan -> wifi_connect(path, password) -> wait for an
 // address -> check that the printer answers on that address (TCP 9999,
 // handshake) -> hand the address to the Physical Printer dialog.
-// The password lives only in the text field and in the one request that
-// carries it; it is never logged and never stored.
+// The password is never logged and never stored. The copies this code
+// holds (job, request, parameters) are wiped after use, as far as it goes:
+// copies inside lambdas, the JSON library and the USB buffers stay in
+// memory until it is reused.
 
 #include "MakerbotUsbWifiDialog.hpp"
 #include "GUI.hpp"
