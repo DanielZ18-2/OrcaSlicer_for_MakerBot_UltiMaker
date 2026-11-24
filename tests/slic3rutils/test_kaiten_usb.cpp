@@ -367,6 +367,17 @@ TEST_CASE("a Wi-Fi setup runs through the simulated printer", "[KaitenUsb]")
     }
 }
 
+TEST_CASE("the handshake fits into one full-speed packet", "[KaitenUsb]")
+{
+    // The retry loop while the printer starts (N1) keeps its session after
+    // a write timeout only for requests of one packet. Windows and macOS
+    // report no packet size, 64 is assumed there: the handshake must fit,
+    // over the whole id range of a session (start 100000..900000).
+    for (long long id : { 100000LL, 900000LL, 999999LL, 1000000LL, 9999999LL })
+        CHECK(kaiten_usb_build_request(id, "handshake", json::object()).size() <= 64);
+    CHECK(kaiten_usb_build_request(999999, "handshake", json::object()).size() == 62); // 2 bytes to spare
+}
+
 TEST_CASE("the Wi-Fi password never reaches the log", "[KaitenUsb][Security]")
 {
     SessionRig rig(3);
