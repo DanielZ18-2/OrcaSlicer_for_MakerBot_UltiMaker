@@ -50,16 +50,6 @@ internal_docs/
 /flatpak-repo/
 
 # === MakerBot/UltiMaker fork: development leftovers ===
-# Backups written by the profile and patch scripts
-*.bak
-*.bak_*
-*.bak2
-*.bak3
-*.bak4
-*.bak5
-*.removed4
-*.orig
-*.rej
 # Patch scripts: development tools, not part of the source
 patch_*.py
 # Logs
