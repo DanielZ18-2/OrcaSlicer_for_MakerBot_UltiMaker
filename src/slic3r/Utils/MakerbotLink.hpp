@@ -118,6 +118,26 @@ struct PrinterInfo
 PrinterInfo parse_printer_info(const nlohmann::json& info, const nlohmann::json& usage,
                                const nlohmann::json& network);
 
+// Copying the printer logs as MakerBot Print 4.10.1 does (actions/
+// copyBotLogs.js): zip_logs writes /home/bot_logs.zip, then the file comes
+// over the session. The printer sends it in get_raw requests, each followed
+// by its bytes, and ends with get_term and the CRC32 (conveyor
+// machine/birdwing.py answers both with true).
+Request zip_logs_request();
+Request get_init_request(const std::string& file_path, const std::string& file_id, int block_size);
+struct TransferRequest
+{
+    enum class Kind { None, Raw, Term };
+    Kind               kind   = Kind::None;
+    std::string        file_id;
+    long long          length = 0; // get_raw: the bytes that follow the message
+    unsigned long long crc    = 0; // get_term
+    nlohmann::json     id;         // JSON-RPC id to answer
+};
+// A message from the printer during a download; kind None for anything else.
+TransferRequest parse_transfer_request(const nlohmann::json& message);
+bool crc_matches(const std::string& data, unsigned long long crc);
+
 } // namespace kaiten
 
 // Persistent plaintext kaiten session on port 9999. Opened once (e.g. when
@@ -143,6 +163,11 @@ public:
     // yuyv_out receives the raw YUYV(YUV422) bytes (width*height*2).
     bool fetch_camera_frame(int& width, int& height, std::string& yuyv_out,
                             std::string& error, int timeout_s = 8);
+
+    // Fetches file_path from the printer into data (get_init, then the
+    // printer's get_raw and get_term requests). False on error or a CRC
+    // mismatch; the session is closed when the transfer broke off.
+    bool download(const std::string& file_path, std::string& data, std::string& error, int timeout_s = 180);
 
     bool is_open() const;
     void close();

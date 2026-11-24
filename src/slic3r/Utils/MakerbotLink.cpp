@@ -243,6 +243,50 @@ PrinterInfo parse_printer_info(const nlohmann::json& info, const nlohmann::json&
     return p;
 }
 
+Request zip_logs_request() { return {"zip_logs", {{"zip_path", "/home/bot_logs.zip"}}}; }
+
+Request get_init_request(const std::string& file_path, const std::string& file_id, int block_size)
+{
+    return {"get_init", {{"file_path", file_path}, {"file_id", file_id}, {"block_size", block_size}, {"do_raw", true}}};
+}
+
+TransferRequest parse_transfer_request(const nlohmann::json& m)
+{
+    TransferRequest t;
+    if (!m.is_object() || !m.contains("method") || !m["method"].is_string())
+        return t;
+    const std::string method = m["method"].get<std::string>();
+    if (method != "get_raw" && method != "get_term")
+        return t;
+    const nlohmann::json params = m.contains("params") ? m["params"] : nlohmann::json();
+    // kaiten may send the parameters by name or by position.
+    auto named = [&params](const char* key) {
+        return params.is_object() && params.contains(key) ? params[key] : nlohmann::json();
+    };
+    const nlohmann::json first  = params.is_array() && params.size() > 0 ? params[0] : named("id");
+    const nlohmann::json second = params.is_array() && params.size() > 1 ? params[1] :
+                                  named(method == "get_raw" ? "length" : "crc");
+    if (!first.is_string() || !second.is_number_integer())
+        return t;
+    t.file_id = first.get<std::string>();
+    if (method == "get_raw") {
+        t.kind   = TransferRequest::Kind::Raw;
+        t.length = second.get<long long>();
+    } else {
+        t.kind = TransferRequest::Kind::Term;
+        t.crc  = second.get<unsigned long long>();
+    }
+    t.id = m.value("id", nlohmann::json());
+    return t;
+}
+
+bool crc_matches(const std::string& data, unsigned long long crc)
+{
+    uLong own = crc32(0L, Z_NULL, 0);
+    own = crc32(own, reinterpret_cast<const Bytef*>(data.data()), static_cast<uInt>(data.size()));
+    return (own & 0xffffffffULL) == (crc & 0xffffffffULL);
+}
+
 } // namespace kaiten
 
 // -- Birdwing Raw SSL RPC Client -----------------------------------------------
@@ -1069,6 +1113,125 @@ bool MakerbotLink::clear_build_plate(KaitenSession& session, int timeout_s) cons
     }
 
     return cleared;
+}
+
+// One kaiten message (brace counting, as in KaitenSession::call), and a
+// run of raw bytes after it, for downloads.
+static bool kaiten_read_message(tcp::socket& socket, std::chrono::steady_clock::time_point deadline,
+                                std::string& raw, std::string& error)
+{
+    int depth = 0;
+    bool in_str = false, escaped = false, started = false;
+    char c;
+    while (true) {
+        if (std::chrono::steady_clock::now() > deadline) {
+            error = "Timeout reading from MakerBot (port 9999)";
+            return false;
+        }
+        if (!kaiten_wait_readable(socket.native_handle(), 200))
+            continue;
+        boost::system::error_code ec;
+        const size_t got = socket.read_some(asio::buffer(&c, 1), ec);
+        if (ec == asio::error::would_block)
+            continue;
+        if (ec) { error = ec.message(); return false; }
+        if (got == 0)
+            continue;
+        if (!started) {
+            if (c == '{' || c == '[') { started = true; depth = 1; raw.push_back(c); }
+            continue;
+        }
+        raw.push_back(c);
+        if (in_str) {
+            if (!escaped && c == '"') in_str = false;
+            escaped = (c == '\\') && !escaped;
+            continue;
+        }
+        if (c == '"') in_str = true;
+        else if (c == '{' || c == '[') ++depth;
+        else if ((c == '}' || c == ']') && --depth == 0) return true;
+    }
+}
+
+static bool kaiten_read_bytes(tcp::socket& socket, std::chrono::steady_clock::time_point deadline,
+                              size_t length, std::string& out, std::string& error)
+{
+    char buf[16384];
+    while (length > 0) {
+        if (std::chrono::steady_clock::now() > deadline) {
+            error = "Timeout reading from MakerBot (port 9999)";
+            return false;
+        }
+        if (!kaiten_wait_readable(socket.native_handle(), 200))
+            continue;
+        boost::system::error_code ec;
+        const size_t got = socket.read_some(asio::buffer(buf, std::min(length, sizeof(buf))), ec);
+        if (ec == asio::error::would_block)
+            continue;
+        if (ec) { error = ec.message(); return false; }
+        out.append(buf, got);
+        length -= got;
+    }
+    return true;
+}
+
+bool KaitenSession::download(const std::string& file_path, std::string& data, std::string& error, int timeout_s)
+{
+    if (!is_open()) { error = "KaitenSession is not connected."; return false; }
+    // put uses "AAAA"; another id keeps the two transfers apart in the log.
+    static const std::string FILE_ID = "AAAB";
+    const kaiten::Request init = kaiten::get_init_request(file_path, FILE_ID, 131072);
+    const int req_id = m_impl->next_id++;
+    const nlohmann::json request = {{"jsonrpc", "2.0"}, {"method", init.method}, {"params", init.params}, {"id", req_id}};
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout_s);
+    data.clear();
+    try {
+        asio::write(m_impl->socket, asio::buffer(request.dump() + "\r\n"));
+        m_impl->socket.non_blocking(false);
+        auto answer = [this](const nlohmann::json& id) {
+            const nlohmann::json reply = {{"jsonrpc", "2.0"}, {"result", true}, {"id", id}};
+            asio::write(m_impl->socket, asio::buffer(reply.dump() + "\r\n"));
+        };
+        while (true) {
+            std::string raw;
+            if (!kaiten_read_message(m_impl->socket, deadline, raw, error)) {
+                close();
+                return false;
+            }
+            const nlohmann::json msg = nlohmann::json::parse(raw);
+            const kaiten::TransferRequest t = kaiten::parse_transfer_request(msg);
+            if (t.kind == kaiten::TransferRequest::Kind::Raw) {
+                if (t.file_id != FILE_ID || t.length < 0 || t.length > (64LL << 20)) {
+                    error = "Unexpected block from the printer.";
+                    close();
+                    return false;
+                }
+                if (!kaiten_read_bytes(m_impl->socket, deadline, static_cast<size_t>(t.length), data, error)) {
+                    close();
+                    return false;
+                }
+                answer(t.id);
+            } else if (t.kind == kaiten::TransferRequest::Kind::Term) {
+                answer(t.id);
+                if (!kaiten::crc_matches(data, t.crc)) {
+                    error = "The file arrived damaged (CRC mismatch).";
+                    return false;
+                }
+                BOOST_LOG_TRIVIAL(info) << "KaitenSession: downloaded " << file_path << ", " << data.size() << " bytes";
+                return true;
+            } else if (msg.contains("id") && msg["id"] == req_id && msg.contains("error") && !msg["error"].is_null()) {
+                // -32602: a firmware without do_raw, for which conveyor has an
+                // older transfer. Not supported here.
+                error = msg["error"].is_object() ? msg["error"].value("message", "RPC error") : std::string("RPC error");
+                return false;
+            }
+            // The answer to get_init and notifications need nothing.
+        }
+    } catch (const std::exception& e) {
+        error = e.what();
+        close();
+        return false;
+    }
 }
 
 // -- Plaintext kaiten session (port 9999) -------------------------------------

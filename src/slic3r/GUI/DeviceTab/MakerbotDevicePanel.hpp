@@ -25,6 +25,7 @@ namespace GUI {
 class Worker;             // Jobs/Worker.hpp - offloads kaiten calls from the GUI thread
 class KaitenTelemetryJob; // defined in MakerbotDevicePanel.cpp, needs friend access
 class KaitenCameraJob;    // ditto - for the camera tick (step 2)
+class KaitenLogsJob;      // copies the printer logs into a file
 
 // Which of the four supported MakerBot/UltiMaker printer families is
 // currently active - determines which UI sections make sense at all:
@@ -71,6 +72,7 @@ private:
     wxButton* m_btn_cancel      = nullptr;
     wxButton* m_btn_rename      = nullptr;
     wxButton* m_btn_info        = nullptr;
+    wxButton* m_btn_logs        = nullptr;
     std::string m_pending_rename_name; // short-lived scratch buffer for "rename"
     wxButton* m_btn_preheat     = nullptr;
     wxButton* m_btn_unload_fil  = nullptr;
@@ -131,6 +133,7 @@ private:
     friend class KaitenCameraJob;
     friend class KaitenActionJob;
     friend class KaitenPrintJob;
+    friend class KaitenLogsJob;
 
     // --- Event Handlers ---
     void on_zoom_changed(wxCommandEvent& event);

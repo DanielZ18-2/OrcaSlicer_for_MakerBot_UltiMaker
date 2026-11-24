@@ -25,11 +25,14 @@
 #include <wx/graphics.h>
 #include <wx/dcbuffer.h>
 #include <wx/choicdlg.h>
+#include <wx/filedlg.h>
 #include <wx/utils.h>          // wxLaunchDefaultBrowser (Available-Firmware-Button)
 #include <wx/log.h>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <fstream>
 #include <cstdlib>
 
@@ -603,6 +606,68 @@ private:
     nlohmann::json m_response;
 };
 
+// Copies the printer logs into a file, as MakerBot Print 4.10.1 does
+// (actions/copyBotLogs.js): zip_logs, wait until the ZipLogsProcess is
+// gone, then fetch bot_logs.zip over the session. Zipping keeps the
+// printer busy; MakerBot Print ignores its timeouts meanwhile.
+class KaitenLogsJob : public Job {
+public:
+    KaitenLogsJob(MakerbotDevicePanel* panel, std::unique_ptr<PrintHost> host,
+                  std::shared_ptr<KaitenSession> session, std::string target)
+        : m_panel(panel), m_host(std::move(host)), m_session(std::move(session)), m_target(std::move(target))
+    {}
+
+    void process(Ctl& /*ctl*/) override {
+        auto* mb = dynamic_cast<MakerbotLink*>(m_host.get());
+        if (!mb) { m_error = "Active printer is not a MakerbotLink host."; return; }
+        if (!m_session || !m_session->is_open()) {
+            m_session = mb->open_kaiten_session(m_error);
+            if (!m_session) return;
+        }
+        const kaiten::Request zip = kaiten::zip_logs_request();
+        nlohmann::json response;
+        if (!m_session->call(zip.method, zip.params, response, m_error, 120))
+            return;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
+        while (std::chrono::steady_clock::now() < deadline) {
+            nlohmann::json si;
+            std::string    e;
+            if (m_session->call("get_system_information", nlohmann::json::object(), si, e, 10) &&
+                kaiten::parse_process(kaiten::result_of(si)).name != "ZipLogsProcess")
+                break;
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+        std::string data;
+        if (!m_session->download("bot_logs.zip", data, m_error))
+            return;
+        boost::nowide::ofstream out(m_target, std::ios::binary | std::ios::trunc);
+        out.write(data.data(), static_cast<std::streamsize>(data.size()));
+        out.close();
+        if (!out) { m_error = "Could not write " + m_target; return; }
+        m_ok = true;
+    }
+
+    void finalize(bool canceled, std::exception_ptr& eptr) override {
+        eptr = nullptr;
+        if (canceled || !m_panel) return;
+        m_panel->set_kaiten_session(m_session);
+        if (m_ok)
+            wxMessageDialog(m_panel, wxString::Format(_L("The printer logs were saved to\n%s"), wxString::FromUTF8(m_target)),
+                            _L("Copy Logs"), wxOK | wxICON_INFORMATION).ShowModal();
+        else
+            wxMessageDialog(m_panel, wxString::Format(_L("Copying the printer logs failed: %s"), wxString::FromUTF8(m_error)),
+                            _L("Copy Logs"), wxOK | wxICON_ERROR).ShowModal();
+    }
+
+private:
+    MakerbotDevicePanel*           m_panel;
+    std::unique_ptr<PrintHost>     m_host;
+    std::shared_ptr<KaitenSession> m_session;
+    std::string                    m_target;
+    std::string                    m_error;
+    bool                           m_ok = false;
+};
+
 // Dedicated job for the full print start (print -> put). Unlike
 // KaitenActionJob (a single RPC), this one calls the multi-stage
 // kaiten_print_and_upload flow with upload progress.
@@ -1059,6 +1124,10 @@ void MakerbotDevicePanel::build_hardware_controls_section() {
     device_sizer->Add(m_btn_rename, 1, wxRIGHT, FromDIP(5));
     m_btn_info = new wxButton(this, wxID_ANY, _L("Printer Info"));
     device_sizer->Add(m_btn_info, 1, wxRIGHT, FromDIP(5));
+    m_btn_logs = new wxButton(this, wxID_ANY, _L("Copy Logs"));
+    m_btn_logs->SetToolTip(_L("Saves the printer's log files as a zip file, "
+        "for an error report."));
+    device_sizer->Add(m_btn_logs, 1, 0);
     control_box->Add(device_sizer, 0, wxEXPAND | wxALL, FromDIP(5));
 
     // Printer settings as MakerBot Print shows them (utilities/
@@ -1109,6 +1178,7 @@ void MakerbotDevicePanel::build_hardware_controls_section() {
     });
     m_btn_preheat->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("preheat"); });
     m_btn_info->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("info"); });
+    m_btn_logs->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("copy_logs"); });
     m_btn_unload_fil->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("unload_filament"); });
     m_btn_start_print->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { execute_printer_action("start_print"); });
 }
@@ -1427,6 +1497,19 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
         // internal by its leading underscore and never reachable over RPC.
         method = "cancel";
         success_message = _L("Cancel command sent to the printer.");
+    } else if (action_id == "copy_logs") {
+        wxFileDialog dlg(this, _L("Save the printer logs"), wxEmptyString, "makerbot_logs.zip",
+                         "ZIP (*.zip)|*.zip", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+        if (dlg.ShowModal() != wxID_OK)
+            return;
+        if (!m_kaiten_worker)
+            m_kaiten_worker = std::make_unique<BoostThreadWorker>(nullptr, "kaiten_telemetry_worker");
+        std::unique_ptr<PrintHost> logs_host(PrintHost::get_print_host(const_cast<DynamicPrintConfig*>(m_active_config)));
+        if (!dynamic_cast<MakerbotLink*>(logs_host.get()))
+            return;
+        m_kaiten_worker->push(std::make_shared<KaitenLogsJob>(this, std::move(logs_host), m_kaiten_session,
+                                                              dlg.GetPath().ToUTF8().data()));
+        return;
     } else if (action_id == "info") {
         // Read only: what MakerBot Print shows about a printer. The serial
         // numbers in the answers are not shown and not logged.

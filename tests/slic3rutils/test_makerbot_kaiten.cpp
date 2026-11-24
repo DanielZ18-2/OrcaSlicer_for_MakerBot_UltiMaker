@@ -174,3 +174,35 @@ TEST_CASE("The printer info is read from three answers", "[MakerbotLink]")
     CHECK(kaiten::firmware_text("2.6.3.736") == "2.6.3.736");
     CHECK(kaiten::result_of({{"result", {{"a", 1}}}, {"id", 3}}) == nlohmann::json({{"a", 1}}));
 }
+
+TEST_CASE("The printer logs come as MakerBot Print fetches them", "[MakerbotLink]")
+{
+    CHECK(kaiten::zip_logs_request().method == "zip_logs");
+    CHECK(kaiten::zip_logs_request().params == nlohmann::json({{"zip_path", "/home/bot_logs.zip"}}));
+    const kaiten::Request init = kaiten::get_init_request("bot_logs.zip", "AAAB", 131072);
+    CHECK(init.method == "get_init");
+    CHECK(init.params == nlohmann::json({{"file_path", "bot_logs.zip"}, {"file_id", "AAAB"}, {"block_size", 131072}, {"do_raw", true}}));
+
+    SECTION("a block, by name") {
+        const kaiten::TransferRequest t = kaiten::parse_transfer_request(
+            {{"jsonrpc", "2.0"}, {"method", "get_raw"}, {"params", {{"id", "AAAB"}, {"length", 4096}}}, {"id", 17}});
+        CHECK(t.kind == kaiten::TransferRequest::Kind::Raw);
+        CHECK(t.file_id == "AAAB");
+        CHECK(t.length == 4096);
+        CHECK(t.id == 17);
+    }
+    SECTION("the end, by position") {
+        const kaiten::TransferRequest t = kaiten::parse_transfer_request(
+            {{"jsonrpc", "2.0"}, {"method", "get_term"}, {"params", {"AAAB", 3421780262LL}}, {"id", 18}});
+        CHECK(t.kind == kaiten::TransferRequest::Kind::Term);
+        CHECK(t.crc == 3421780262ULL);
+    }
+    SECTION("anything else") {
+        CHECK(kaiten::parse_transfer_request({{"method", "system_notification"}, {"params", {{"info", {}}}}}).kind ==
+              kaiten::TransferRequest::Kind::None);
+        CHECK(kaiten::parse_transfer_request({{"method", "get_raw"}}).kind == kaiten::TransferRequest::Kind::None);
+    }
+    // CRC-32 of "123456789" is 0xCBF43926 = 3421780262.
+    CHECK(kaiten::crc_matches("123456789", 3421780262ULL));
+    CHECK_FALSE(kaiten::crc_matches("123456780", 3421780262ULL));
+}
