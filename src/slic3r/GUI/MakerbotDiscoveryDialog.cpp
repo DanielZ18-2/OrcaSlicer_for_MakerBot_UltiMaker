@@ -249,20 +249,45 @@ void MakerbotDiscoveryDialog::discover_mdns_makerbot(std::vector<DiscoveredPrint
 
 // -- mDNS Discovery: UltiMaker -------------------------------------------------
 
+// The model behind the BOM number in the TXT record "machine" (such as
+// "9051.0"), matched as a prefix the way Cura does it
+// (UM3NetworkPrinting, LocalClusterOutputDeviceManager._onDeviceDiscovered),
+// with the bom_numbers of Cura 5.14.0's machine definitions
+// (resources/definitions/ultimaker_*.def.json).
+static std::string ultimaker_model_from_bom(const std::string& machine)
+{
+    static const std::pair<const char*, const char*> boms[] = {
+        {"9066", "UltiMaker 3"},          {"9511", "UltiMaker 3 Extended"},
+        {"213482", "UltiMaker S3"},       {"213483", "UltiMaker S3"},   {"213484", "UltiMaker S3"},
+        {"9051", "UltiMaker S5"},         {"214475", "UltiMaker S5"},   {"214476", "UltiMaker S5"},
+        {"214477", "UltiMaker S5"},       {"10700", "UltiMaker S6"},    {"10701", "UltiMaker S6"},
+        {"5078167", "UltiMaker S7"},      {"5078168", "UltiMaker S7"},  {"10600", "UltiMaker S8"},
+        {"227380", "UltiMaker Factor 4"}, {"10500", "UltiMaker Factor 4+"},
+    };
+    for (const auto& [bom, model] : boms)
+        if (machine.rfind(bom, 0) == 0)
+            return model;
+    return "UltiMaker";
+}
+
 void MakerbotDiscoveryDialog::discover_mdns_ultimaker(std::vector<DiscoveredPrinter>& out)
 {
     try {
-        for (const BonjourReply& r : mdns_lookup(MDNS_ULTIMAKER, {"name"}, m_stop)) {
+        for (const BonjourReply& r : mdns_lookup(MDNS_ULTIMAKER, {"name", "machine", "type", "firmware_version"}, m_stop)) {
             if (m_stop) break;
+            // Cura lists only a device whose TXT "type" is "printer"
+            // (ZeroConfClient._onServiceAdded); an UltiMaker answers with it.
+            if (txt_value(r, "type", "printer") != "printer")
+                continue;
             DiscoveredPrinter p;
             p.ip           = r.ip.to_string();
             p.name         = txt_value(r, "name", r.hostname.empty() ? "UltiMaker" : r.hostname);
             p.is_ultimaker = true;
             p.port         = r.port > 0 ? r.port : 80;
-            // The model stays generic: the only machine field in the TXT
-            // record, "machine", holds Cura's numeric machine id.
-            p.model        = "UltiMaker";
-            p.protocol     = "UltiMaker S/Classic/Factor (REST:" + std::to_string(p.port) + ")";
+            p.model        = ultimaker_model_from_bom(txt_value(r, "machine", ""));
+            const std::string firmware = txt_value(r, "firmware_version", "");
+            p.protocol     = "UltiMaker (REST:" + std::to_string(p.port) +
+                             (firmware.empty() ? std::string() : ", firmware " + firmware) + ")";
 
             BOOST_LOG_TRIVIAL(info) << "MakerbotDiscovery: found UltiMaker " << p.name
                                     << " at " << p.ip << " (mDNS)";
