@@ -28504,9 +28504,6 @@ msgstr "Fel lösenord"
 msgid "Could not get resources to create a new connection"
 msgstr "Det gick inte att hämta resurser för att skapa en ny anslutning"
 
-msgid "The printer did not answer in time."
-msgstr ""
-
 #. TRN %1% is the firmware version on the printer, %2% the newer one it offers.
 #, boost-format
 msgid "The printer runs firmware %1%; version %2% is available. Update it on the printer."

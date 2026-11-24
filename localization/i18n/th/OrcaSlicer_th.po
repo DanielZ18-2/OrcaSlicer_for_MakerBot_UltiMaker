@@ -26355,9 +26355,6 @@ msgstr "รหัสผ่านผิด"
 msgid "Could not get resources to create a new connection"
 msgstr "ไม่สามารถรับทรัพยากรเพื่อสร้างการเชื่อมต่อใหม่"
 
-msgid "The printer did not answer in time."
-msgstr ""
-
 #. TRN %1% is the firmware version on the printer, %2% the newer one it offers.
 #, boost-format
 msgid "The printer runs firmware %1%; version %2% is available. Update it on the printer."

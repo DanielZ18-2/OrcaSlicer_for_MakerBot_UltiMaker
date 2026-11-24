@@ -26784,9 +26784,6 @@ msgstr "잘못된 비밀번호"
 msgid "Could not get resources to create a new connection"
 msgstr "새 연결을 생성하기 위한 리소스를 얻을 수 없습니다"
 
-msgid "The printer did not answer in time."
-msgstr ""
-
 #. TRN %1% is the firmware version on the printer, %2% the newer one it offers.
 #, boost-format
 msgid "The printer runs firmware %1%; version %2% is available. Update it on the printer."

@@ -26094,9 +26094,6 @@ msgstr "Falsches Passwort"
 msgid "Could not get resources to create a new connection"
 msgstr "Konnte keine Ressourcen zum Erstellen einer neuen Verbindung erzeugen"
 
-msgid "The printer did not answer in time."
-msgstr "Der Drucker hat nicht rechtzeitig geantwortet."
-
 #. TRN %1% is the firmware version on the printer, %2% the newer one it offers.
 #, boost-format
 msgid "The printer runs firmware %1%; version %2% is available. Update it on the printer."
@@ -39690,6 +39687,9 @@ msgid ""
 msgstr ""
 "Verwerfungen vermeiden\n"
 "Wussten Sie, dass beim Drucken von Materialien, die zu Verwerfungen neigen, wie z.B. ABS, durch eine entsprechende Erhöhung der Heizbetttemperatur die Wahrscheinlichkeit von Verwerfungen verringert werden kann?"
+
+#~ msgid "The printer did not answer in time."
+#~ msgstr "Der Drucker hat nicht rechtzeitig geantwortet."
 
 #~ msgid "MakerBot Birdwing - Authorize Connection"
 #~ msgstr "MakerBot Birdwing – Verbindung autorisieren"

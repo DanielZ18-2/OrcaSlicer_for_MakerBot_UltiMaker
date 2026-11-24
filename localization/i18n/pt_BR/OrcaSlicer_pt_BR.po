@@ -24990,9 +24990,6 @@ msgstr "Senha incorreta"
 msgid "Could not get resources to create a new connection"
 msgstr "Não foi possível obter recursos para criar uma nova conexão"
 
-msgid "The printer did not answer in time."
-msgstr ""
-
 #. TRN %1% is the firmware version on the printer, %2% the newer one it offers.
 #, boost-format
 msgid "The printer runs firmware %1%; version %2% is available. Update it on the printer."
