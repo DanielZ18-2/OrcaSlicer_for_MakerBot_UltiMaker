@@ -23681,9 +23681,18 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
             const std::string _gcode = get_partplate_list().get_curr_plate()->get_tmp_gcode_path();
             const PrintConfig& _cfg  = get_partplate_list().get_current_fff_print().config();
             std::string _archive;
-            if (_flavor == gcfMakerBotBirdwing || _flavor == gcfMakerBotLava)
-                _archive = MakerBotExport::pack_to_archive(_gcode, _cfg);
-            else if (_flavor == gcfGriffin || _flavor == gcfCheetah)
+            if (_flavor == gcfMakerBotBirdwing || _flavor == gcfMakerBotLava) {
+                // pack_to_archive() throws with the reason when it refuses the
+                // print (arcs, a second tool on a one-extruder printer, an
+                // archive it cannot write). This runs on the GUI thread, where an
+                // escaping exception ends Orca: show the reason and stop instead.
+                try {
+                    _archive = MakerBotExport::pack_to_archive(_gcode, _cfg);
+                } catch (const std::exception& e) {
+                    show_error(this, from_u8(e.what()), false);
+                    return;
+                }
+            } else if (_flavor == gcfGriffin || _flavor == gcfCheetah)
                 _archive = UltimakerUFPExport::pack_to_archive(_gcode, _cfg);
             if (!_archive.empty()) {
                 upload_job.upload_data.source_path = _archive;
