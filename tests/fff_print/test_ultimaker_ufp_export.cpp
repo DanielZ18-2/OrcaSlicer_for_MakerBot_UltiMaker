@@ -144,9 +144,10 @@ TEST_CASE("The UltiMaker flavors name the file type their export writes", "[Ulti
 
 TEST_CASE("An S-line print becomes a .ufp package that starts with the Griffin header", "[UltimakerUFPExport]")
 {
-    const auto [flavor, machine] = GENERATE(table<std::string, std::string>({
-        {"griffin", "UltiMaker S5"},
-        {"cheetah", "UltiMaker S8"},
+    // The machine as Cura names it in TARGET_MACHINE.NAME.
+    const auto [flavor, machine, cura_machine] = GENERATE(table<std::string, std::string, std::string>({
+        {"griffin", "UltiMaker S5", "Ultimaker S5"},
+        {"cheetah", "UltiMaker S8", "Ultimaker S8"},
     }));
     DYNAMIC_SECTION("gcode_flavor " << flavor) {
         ScopedTemporaryDir dir;
@@ -173,7 +174,9 @@ TEST_CASE("An S-line print becomes a .ufp package that starts with the Griffin h
         // confirmed against a file of Cura's.
         if (flavor == "griffin")
             CHECK(header_value(header, "FLAVOR") == "Griffin");
-        CHECK(header_value(header, "TARGET_MACHINE.NAME") == machine);
+        CHECK(header_value(header, "TARGET_MACHINE.NAME") == cura_machine);
+        // One extruder, one train.
+        CHECK(header_value(header, "EXTRUDER_TRAIN.1.NOZZLE.DIAMETER").empty());
         CHECK(header_number(header, "PRINT.TIME") > 0.);
         // The plate's first layer temperature, the one the G-code heats it to.
         CHECK_THAT(header_number(header, "BUILD_PLATE.INITIAL_TEMPERATURE"), WithinAbs(65., 1e-6));
@@ -256,6 +259,28 @@ TEST_CASE("An UltiGCode print starts with the head the UltiMaker 2 firmware read
     // A second export step leaves the file as it is: one head only.
     CHECK(UltimakerUFPExport::add_ultigcode_header(path, print.config()));
     CHECK(read_file(path) == gcode);
+}
+
+// Cura gives UltiMaker printers the chamber temperature in the header and no
+// chamber command in the G-code.
+TEST_CASE("A heated chamber goes in the Griffin header, not in the G-code", "[UltimakerUFPExport]")
+{
+    ScopedTemporaryDir dir;
+    const std::string  gcode_path = (dir.path() / "cube.gcode").string();
+    Print              print;
+    Model              model;
+    slice_cube(print, model,
+               ultimaker_config({{"gcode_flavor", "cheetah"}, {"printer_model", "UltiMaker Factor 4+"},
+                                 {"activate_chamber_temp_control", "1"}, {"chamber_temperature", "55"}}),
+               gcode_path);
+    const std::map<std::string, std::string> entries =
+        Test::zip_entries(UltimakerUFPExport::pack_to_archive(gcode_path, print.config()));
+    const std::string header = griffin_header(entries);
+    CHECK_THAT(header_number(header, "BUILD_VOLUME.TEMPERATURE"), WithinAbs(55., 1e-6));
+    CHECK(header_value(header, "TARGET_MACHINE.NAME") == "Ultimaker Factor 4+");
+    const std::string &model_gcode = entries.at("3D/model.gcode");
+    CHECK(model_gcode.find("\nM191") == std::string::npos);
+    CHECK(model_gcode.find("\nM141") == std::string::npos);
 }
 
 TEST_CASE("Only the UltiGCode flavor gets the UltiGCode head", "[UltimakerUFPExport]")

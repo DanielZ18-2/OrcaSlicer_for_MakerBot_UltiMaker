@@ -207,6 +207,19 @@ static std::string build_griffin_header(
     if (const auto* opt = config.option("printer_model"))
         if (const auto* s = dynamic_cast<const ConfigOptionString*>(opt))
             if (!s->value.empty()) machine = s->value;
+    // Cura writes the machine_name of its definitions, which kept the old
+    // spelling: "Ultimaker S5", "Ultimaker 3 Extended", "Ultimaker Factor 4+"
+    // (resources/definitions/ultimaker_*.def.json). printer_model says
+    // "UltiMaker S5".
+    if (boost::algorithm::starts_with(machine, "UltiMaker "))
+        machine.replace(0, 9, "Ultimaker");
+
+    // Only the extruders the print uses get a train, as in CuraEngine
+    // (gcodeExport.cpp, getFileHeader: extruder_is_used). Without the amounts
+    // per extruder, the first one.
+    auto extruder_used = [&d](size_t i) {
+        return d.volume_used_mm3.empty() ? i == 0 : i < d.volume_used_mm3.size() && d.volume_used_mm3[i] > 0.0;
+    };
 
     // The first layer bed temperature of the current plate. PrintConfig has
     // no option "first_layer_bed_temperature" or "bed_temperature" -- both
@@ -257,6 +270,18 @@ static std::string build_griffin_header(
     hdr << ";PRINT.SIZE.MAX.Y:" << bbox.max_y << "\n";
     hdr << ";PRINT.SIZE.MAX.Z:" << bbox.max_z << "\n";
     hdr << ";BUILD_PLATE.INITIAL_TEMPERATURE:" << bed_temp << "\n";
+    // The chamber goes in the header, as CuraEngine writes it for machines
+    // with a heated build volume; UltiMaker printers get no M141/M191 from
+    // Cura (gcodeExport.cpp, writeBuildVolumeTemperatureCommand) and none
+    // from GCodeWriter. Written when a filament the print uses switches
+    // chamber control on.
+    int chamber = 0;
+    for (size_t i = 0; i < config.chamber_temperature.values.size(); ++i)
+        if (extruder_used(i) && i < config.activate_chamber_temp_control.values.size() &&
+            config.activate_chamber_temp_control.values[i])
+            chamber = std::max(chamber, config.chamber_temperature.values[i]);
+    if (chamber > 0)
+        hdr << ";BUILD_VOLUME.TEMPERATURE:" << chamber << "\n";
     // Initial temperature per extruder, straight from the configuration.
     // The config block is no reliable source for these: near its end it
     // has the compatibility line "; first_layer_temperature = N"
@@ -273,6 +298,8 @@ static std::string build_griffin_header(
                 cfg_first_temps = v->values;
 
     for (size_t i = 0; i < nozzle_d.size(); ++i) {
+        if (!extruder_used(i))
+            continue;
         double t_i = d.first_layer_temp;
         if (i < cfg_first_temps.size() && cfg_first_temps[i] > 0)
             t_i = static_cast<double>(cfg_first_temps[i]);

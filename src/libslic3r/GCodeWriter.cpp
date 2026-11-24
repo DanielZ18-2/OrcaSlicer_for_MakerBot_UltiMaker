@@ -417,6 +417,14 @@ std::string GCodeWriter::set_bed_temperature(int temperature, bool wait)
 
 std::string GCodeWriter::set_chamber_temperature(int temperature, bool wait)
 {
+    // MakerBot / UltiMaker Fork: Cura sends Griffin, Cheetah and UltiGCode
+    // machines no M141/M191 ("Ultimaker printers don't support build volume
+    // temperature commands", CuraEngine gcodeExport.cpp,
+    // writeBuildVolumeTemperatureCommand). The .ufp header carries the
+    // chamber instead (UltimakerUFPExport, BUILD_VOLUME.TEMPERATURE).
+    if (FLAVOR_IS(gcfGriffin) || FLAVOR_IS(gcfCheetah) || FLAVOR_IS(gcfUltiGCode))
+        return std::string();
+
     std::string code, comment;
     std::ostringstream gcode;
 
