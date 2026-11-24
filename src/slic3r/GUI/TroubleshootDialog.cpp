@@ -193,7 +193,10 @@ TroubleshootDialog::TroubleshootDialog()
 
     auto build = new Button(this, wxString(build_commit_label));
     build->SetStyle(ButtonStyle::Regular, ButtonType::Window);
-    auto hash_url = "https://github.com/OrcaSlicer/OrcaSlicer/commit/" + wxString(build_commit_hash);
+    // MakerBot / UltiMaker Fork: the build comes from this fork's tree, so its
+    // commit lives in the fork's repository -- the same one the bug report
+    // below opens. OrcaSlicer/OrcaSlicer does not have the fork's commits.
+    auto hash_url = "https://github.com/DanielZ18-2/Orca-UltiMaker/commit/" + wxString(build_commit_hash);
     build->SetToolTip(hash_url);
     build->Bind(wxEVT_BUTTON, [hash_url](wxCommandEvent &e) {
          wxLaunchDefaultBrowser(hash_url);
