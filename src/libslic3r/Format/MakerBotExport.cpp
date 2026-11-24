@@ -15,6 +15,9 @@
 // Bed corner -> machine origin, see MakerBotCoords.hpp for the why.
 #include "MakerBotCoords.hpp"
 #include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/Exception.hpp"
+#include "libslic3r/I18N.hpp"
+#include "libslic3r/format.hpp"
 #include "libslic3r/miniz_extension.hpp"
 #include "libslic3r/LocalesUtils.hpp"
 
@@ -1284,11 +1287,28 @@ static bool write_zip(const std::string& out_path,
 
 // -- pack_makerbot_birdwing (Birdwing / 5th Gen) -----------------------------
 
+// A printer with one extruder cannot follow a tool change to a second one:
+// the Birdwing toolpath would put the second filament on its only nozzle, a
+// Sketch would get a "T1" it cannot run. Like arcs, the export stops - here
+// with a message the user sees, as the G-code exporter reports its errors.
+static void refuse_second_extruder(const std::string& gcode_path)
+{
+    const int tool = gcode_highest_tool(gcode_path);
+    if (tool >= 1)
+        throw Slic3r::ExportError(Slic3r::format(
+            _u8L("This printer has one extruder, but the print changes to extruder %1% (T%2%). "
+                 "Assign filament 1 to all objects and parts, then slice again."),
+            tool + 1, tool));
+}
+
 static bool pack_makerbot_birdwing(const std::string& gcode_path,
                                     const std::string& archive_path,
                                     const PrintConfig& config,
                                     const std::string& project_name)
 {
+    // Every Birdwing printer has one extruder.
+    refuse_second_extruder(gcode_path);
+
     // 1. Parse ALL settings from G-code header + count filament in one pass
     const HeaderData header = parse_header(gcode_path, config);
     const std::vector<ThumbnailBlob> thumbnails = extract_thumbnails(gcode_path);
@@ -1449,6 +1469,8 @@ static bool pack_makerbot_lava(const std::string& gcode_path,
     // The Method branch below needs nothing: gcode_to_birdwing_jsontoolpath
     // already subtracts the bed centre while building the toolpath.
     if (is_sketch) {
+        // The Sketch family has one extruder; the Method has two.
+        refuse_second_extruder(gcode_path);
         const MakerBotCoords::BedCentre centre = MakerBotCoords::bed_centre(config);
         if (!centre.valid) {
             BOOST_LOG_TRIVIAL(error)
@@ -1589,11 +1611,19 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
     }
 
     bool ok = false;
-    if (flavor == gcfMakerBotLava) {
-        ok = pack_makerbot_lava(gcode_source, archive_path, config, project_name);
-    } else {
-        // gcfMakerBotBirdwing (and anything else -> try Birdwing)
-        ok = pack_makerbot_birdwing(gcode_source, archive_path, config, project_name);
+    try {
+        if (flavor == gcfMakerBotLava) {
+            ok = pack_makerbot_lava(gcode_source, archive_path, config, project_name);
+        } else {
+            // gcfMakerBotBirdwing (and anything else -> try Birdwing)
+            ok = pack_makerbot_birdwing(gcode_source, archive_path, config, project_name);
+        }
+    } catch (...) {
+        // A refused export leaves the G-code where it was.
+        if (used_temp_source) {
+            try { fs::rename(gcode_source, gcode_path); } catch (...) {}
+        }
+        throw;
     }
 
     if (!ok) {

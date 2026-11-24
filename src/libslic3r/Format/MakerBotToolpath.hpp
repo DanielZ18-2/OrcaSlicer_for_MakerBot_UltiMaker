@@ -52,4 +52,8 @@ std::string gcode_to_birdwing_jsontoolpath(
     // Replicator+ get print.jsontoolpath, the Sketch line gets print.gcode.
     bool                      lava_format = false);
 
+// The highest tool a G-code selects with "T<n>" outside comments: 0 when it
+// never leaves T0, -1 when the file cannot be read.
+int gcode_highest_tool(const std::string& gcode_path);
+
 } // namespace Slic3r

@@ -980,4 +980,23 @@ std::string gcode_to_birdwing_jsontoolpath(
 
 
 
+int gcode_highest_tool(const std::string& gcode_path)
+{
+    // Same reading as the pre-pass of gcode_to_birdwing_jsontoolpath().
+    std::ifstream in(gcode_path);
+    if (!in.is_open())
+        return -1;
+    int highest = 0;
+    std::string l;
+    while (std::getline(in, l)) {
+        const size_t s = l.find(';');
+        std::string body = (s != std::string::npos) ? l.substr(0, s) : l;
+        boost::trim(body);
+        if (body.size() >= 2 && (body[0] == 'T' || body[0] == 't') &&
+            std::isdigit(static_cast<unsigned char>(body[1])))
+            highest = std::max(highest, std::atoi(body.c_str() + 1));
+    }
+    return highest;
+}
+
 } // namespace Slic3r

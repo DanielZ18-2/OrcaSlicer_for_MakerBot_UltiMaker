@@ -9,6 +9,7 @@
 
 #include "libslic3r/Format/MakerBotExport.hpp"
 #include "libslic3r/Format/MakerBotToolpath.hpp"
+#include "libslic3r/Exception.hpp"
 #include "libslic3r/GCodeReader.hpp"
 #include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Model.hpp"
@@ -465,4 +466,42 @@ TEST_CASE("A lifted travel comes down at its target in the Birdwing toolpath", "
     for (const Move &m : moves)
         if (m.a > 0 && m.tag != "Restart")
             CHECK_THAT(m.z, WithinAbs(0.2, 1e-6));
+}
+
+// A printer with one extruder cannot change to a second one. The export
+// stops with a message, as for arcs, and leaves the G-code in place; the
+// Method has two extruders and goes on.
+TEST_CASE("A change to T1 stops the export for a MakerBot with one extruder", "[MakerBotExport]")
+{
+    const auto [flavor, bot_type, refused] = GENERATE(table<std::string, std::string, bool>({
+        {"makerbot_birdwing", "z18_6", true},
+        {"makerbot_lava", "sketch", true},
+        {"makerbot_lava", "lava_f", false},
+    }));
+    DYNAMIC_SECTION(bot_type) {
+        ScopedTemporaryDir dir;
+        const std::string gcode_path = (dir.path() / "two.gcode").string();
+        {
+            boost::nowide::ofstream out(gcode_path);
+            out << ";TYPE:Custom\nG90\nM83\nT0\nG1 Z.2 F600\nG1 E2 F300\n"
+                   ";LAYER_CHANGE\n;Z:0.2\n;TYPE:Outer wall\n"
+                   "G1 X100 Y100 F3000\nG1 X110 Y100 E.5 F1200\n"
+                   "; T1 in a comment is no change\nT1\nG1 X120 Y100 F3000\nG1 X130 Y100 E.5 F1200\n";
+        }
+        CHECK(gcode_highest_tool(gcode_path) == 1);
+        DynamicPrintConfig dynamic = DynamicPrintConfig::full_print_config();
+        dynamic.set_deserialize_strict({
+            {"printable_area", "0x0,200x0,200x200,0x200"},
+            {"gcode_flavor", flavor},
+            {"makerbot_bot_type", bot_type},
+        });
+        PrintConfig config;
+        config.apply(dynamic, true);
+        if (refused) {
+            CHECK_THROWS_AS(MakerBotExport::pack_to_archive(gcode_path, config), Slic3r::ExportError);
+            CHECK(boost::filesystem::exists(gcode_path));
+        } else {
+            CHECK_NOTHROW(MakerBotExport::pack_to_archive(gcode_path, config));
+        }
+    }
 }
