@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Orca Slicer\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 21:00+0000\n"
+"POT-Creation-Date: 2026-11-23 22:00+0000\n"
 "PO-Revision-Date: 2025-11-28 13:48-0600\n"
 "Last-Translator: tntchn <15895303+tntchn@users.noreply.github.com>\n"
 "Language-Team: \n"
@@ -5363,6 +5363,9 @@ msgstr "匯出 G-code 期間發生未知錯誤。"
 msgid "The UltiGCode file could not be completed: its first lines, which the UltiMaker 2 reads before it prints, are missing. Nothing was saved."
 msgstr ""
 
+msgid "The .x3g file for this MakerBot was not written. The log names the reason."
+msgstr ""
+
 # AI Translated
 #, boost-format
 msgid ""
@@ -5428,6 +5431,28 @@ msgstr "無法將暫存 G-code 複製到輸出 G-code。"
 #, boost-format
 msgid "Scheduling upload to `%1%`. See Window -> Print Host Upload Queue"
 msgstr "已排程上傳至 `%1%`。請參閱「視窗 -> 列印主機上傳佇列」"
+
+#, boost-format
+msgid "The MakerBot file was not written: %1%"
+msgstr ""
+
+#, boost-format
+msgid "This printer has one extruder, but the print changes to extruder %1% (T%2%). Assign filament 1 to all objects and parts, then slice again."
+msgstr ""
+
+msgid "The G-code could not be renamed and was removed."
+msgstr ""
+
+#, boost-format
+msgid "The G-code was kept as %1%."
+msgstr ""
+
+#, boost-format
+msgid "This job uses extruder T%1%, but the MakerBot toolpath format supports two extruders (T0 and T1) only. A project file may have brought more filaments than this printer has extruders. Load the objects individually and assign filaments 1 and 2 only."
+msgstr ""
+
+msgid "Arc fitting (G2/G3) is not supported by the MakerBot toolpath format. Disable 'Arc fitting' in Quality > Precision and slice again."
+msgstr ""
 
 msgid "Origin"
 msgstr "原點"
@@ -10590,6 +10615,9 @@ msgstr "請確認這些修改過的 G-code 是安全的，以防止對列印裝�
 # AI Translated
 msgid "Modified G-code"
 msgstr "已修改的 G-code"
+
+msgid "Printer settings without a preset name"
+msgstr ""
 
 msgid "The 3MF has the following customized filament or printer presets:"
 msgstr "該 3MF 檔案具有以下自訂的線材或列印裝置預設："
@@ -27328,6 +27356,12 @@ msgstr "未偵測到有效的工作階段。要繼續登入 3DPrinterOS 嗎？"
 msgid "Success!"
 msgstr "成功！"
 
+msgid "Wi-Fi via USB"
+msgstr ""
+
+msgid "Set up Wi-Fi on a MakerBot Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) over its USB cable"
+msgstr ""
+
 # AI Translated
 msgid "Generate API Key"
 msgstr "產生 API 金鑰"
@@ -27639,9 +27673,21 @@ msgstr "密碼錯誤"
 msgid "Could not get resources to create a new connection"
 msgstr "無法取得建立新連線所需的資源"
 
+#. TRN %1% is the firmware version on the printer, %2% the newer one it offers.
+#, boost-format
+msgid "The printer runs firmware %1%; version %2% is available. Update it on the printer."
+msgstr ""
+
 # AI Translated
 msgid "Connection to UltiMaker works correctly."
 msgstr "與 UltiMaker 的連線運作正常。"
+
+msgid "Jobs go to the print queue of the printer."
+msgstr ""
+
+#. TRN "Generate API Key" is the button of the physical printer dialog.
+msgid "The printer offers no print queue (cluster API). Use \"Generate API Key\" to send jobs to it over the network."
+msgstr ""
 
 # AI Translated
 msgid "Could not connect to UltiMaker"
@@ -40312,6 +40358,12 @@ msgstr "預估時間："
 msgid "Remaining time:"
 msgstr "剩餘時間："
 
+msgid "Extruder 1 (Model)"
+msgstr ""
+
+msgid "Extruder 2 (Support)"
+msgstr ""
+
 msgid "Filament loaded"
 msgstr "已裝載線材"
 
@@ -40328,6 +40380,19 @@ msgstr "列印"
 #, c-format, boost-format
 msgid "Command failed: %s"
 msgstr "命令失敗：%s"
+
+#, c-format, boost-format
+msgid ""
+"The printer logs were saved to\n"
+"%s"
+msgstr ""
+
+msgid "Copy Logs"
+msgstr ""
+
+#, c-format, boost-format
+msgid "Copying the printer logs failed: %s"
+msgstr ""
 
 msgid "Print started."
 msgstr "已開始列印。"
@@ -40391,6 +40456,12 @@ msgstr "目前印表機運作狀態："
 msgid "Current progress"
 msgstr "目前進度"
 
+msgid "Print Again"
+msgstr ""
+
+msgid "Confirms an error or the end of the print, as the button on the printer does."
+msgstr ""
+
 msgid "Preheat"
 msgstr "預熱"
 
@@ -40403,6 +40474,30 @@ msgstr "使用作用中線材設定檔（線材設定）中的噴嘴和腔體/�
 msgid "DEVICE"
 msgstr "裝置"
 
+msgid "Printer Info"
+msgstr "印表機資訊"
+
+msgid "Saves the printer's log files as a zip file, for an error report."
+msgstr ""
+
+msgid "Sound"
+msgstr ""
+
+msgid "Filament slip detection"
+msgstr ""
+
+msgid "Send usage data to MakerBot"
+msgstr ""
+
+msgid "Remote access through the MakerBot cloud"
+msgstr ""
+
+msgid "The printer pauses when the filament stops moving. Turn it off only for a material that triggers it by mistake."
+msgstr ""
+
+msgid "Lets MakerBot's servers relay connections to this printer from outside your network."
+msgstr ""
+
 msgid "Start Print"
 msgstr "開始列印"
 
@@ -40411,9 +40506,6 @@ msgstr "新印表機名稱："
 
 msgid "Rename Printer"
 msgstr "重新命名印表機"
-
-msgid "Printer Info"
-msgstr "印表機資訊"
 
 #, c-format, boost-format
 msgid "Model: %s"
@@ -40431,6 +40523,12 @@ msgstr ""
 "此印表機僅透過 USB/序列埠連線。此代不支援即時狀態、攝影機和\n"
 "遠端控制 – 請使用印表機\n"
 "本身的顯示器。"
+
+msgid "MakerBot Sketch printers take prints from MakerBot's cloud or from a USB stick, not from Orca over the network. Export the .makerbot file and copy it to a USB stick."
+msgstr ""
+
+msgid "Orca cannot send prints to this printer over the network yet. Export the .makerbot file and copy it to a USB stick for the printer."
+msgstr ""
 
 msgid ""
 "No sliced file found for this printer yet.\n"
@@ -40492,12 +40590,46 @@ msgstr "取消列印"
 msgid "Cancel command sent to the printer."
 msgstr "取消命令已傳送到印表機。"
 
+msgid "Save the printer logs"
+msgstr ""
+
+msgid "IP address"
+msgstr ""
+
+#, c-format, boost-format
+msgid "Extruder: %.1f m of filament, %.0f g, %.1f h printing"
+msgstr ""
+
+msgid ""
+"Print the last job again?\n"
+"Make sure the build plate is empty."
+msgstr ""
+
+msgid "The printer prints the last job again."
+msgstr ""
+
 msgid "No heater selected."
+msgstr ""
+
+msgid "Unload which extruder?"
+msgstr ""
+
+msgid "The nozzle heats up to this temperature, then the printer pulls the filament out."
+msgstr ""
+
+msgid "Temperature (°C):"
+msgstr ""
+
+msgid "Unloading started. Follow the steps on the printer."
 msgstr ""
 
 #, c-format, boost-format
 msgid "Status: %s"
 msgstr "狀態：%s"
+
+#, c-format, boost-format
+msgid "Printer error %d. Check the printer's display, then press OK."
+msgstr ""
 
 msgid "Status: Live telemetry not yet implemented for this printer family"
 msgstr "狀態：此印表機系列尚未實作即時遙測"
@@ -40521,25 +40653,22 @@ msgstr "剩餘：%s"
 msgid "Elapsed: %s"
 msgstr "已用時間：%s"
 
-msgid "MakerBot Birdwing - Authorize Connection"
-msgstr "MakerBot Birdwing – 授權連線"
+msgid "MakerBot - Authorize Connection"
+msgstr ""
 
 msgid ""
-"Please press the controller wheel on your MakerBot printer\n"
-"to authorize the connection with Orca Slicer."
+"Please confirm the connection on your MakerBot printer:\n"
+"press the controller wheel (Birdwing printers such as the Replicator+ or Z18)\n"
+"or confirm on the touchscreen (Method, Method X)."
 msgstr ""
-"請按下 MakerBot 印表機上的控制輪，\n"
-"以授權與 Orca Slicer 的連線。"
 
 msgid "seconds remaining"
 msgstr "秒剩餘"
 
 msgid ""
 "Timeout - the printer did not respond.\n"
-"Please try again and press the controller wheel within 120 seconds."
+"Please try again and confirm on the printer within 120 seconds."
 msgstr ""
-"逾時 – 印表機未回應。\n"
-"請重試並在 120 秒內按下控制輪。"
 
 msgid ""
 "Connection authorized!\n"
@@ -40569,6 +40698,9 @@ msgstr "通訊協定"
 msgid "Scanning network..."
 msgstr "正在搜尋網路…"
 
+msgid "No MakerBot on the network yet? A Replicator (5th Gen, Mini, Mini+, Z18, Replicator+) can be put on Wi-Fi over its USB cable: close this window and click \"Wi-Fi via USB...\" next to the host name."
+msgstr ""
+
 msgid "Rescan"
 msgstr "重新掃描"
 
@@ -40581,6 +40713,212 @@ msgstr "找不到印表機。請檢查網路並重新掃描。"
 #, c-format, boost-format
 msgid "Found %d printer(s). Select one and click Select."
 msgstr "找到 %d 台印表機。選擇一台並按一下「選擇」。"
+
+msgid "MakerBot: Set up Wi-Fi via USB"
+msgstr ""
+
+msgid "Connect the printer with a USB cable to this computer: on the printer, use the USB port for computers, not the USB stick port. Switch the printer on, wait until it has started, then click \"Search\"."
+msgstr ""
+
+msgid "Wi-Fi setup via USB has not been tested on this operating system yet. If it does not work, connect the printer with a network cable instead."
+msgstr ""
+
+msgid "Wi-Fi networks:"
+msgstr ""
+
+msgid "Password:"
+msgstr ""
+
+msgid "Show password"
+msgstr ""
+
+msgid "Scan networks"
+msgstr ""
+
+msgid "Switch Wi-Fi on"
+msgstr ""
+
+msgid "Pair over USB"
+msgstr ""
+
+msgid "Use this IP address"
+msgstr ""
+
+msgid "Pairs Orca Slicer with this printer over the USB cable, without confirming on the printer display. The pairing is saved together with the IP address."
+msgstr ""
+
+msgid "Pairing over USB..."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Pairing over USB did not work (%s). Nothing was changed; pairing over the network with a confirmation on the printer works as before."
+msgstr ""
+
+msgid "Paired over USB. Connect the printer to a network: the pairing is saved together with its IP address."
+msgstr ""
+
+msgid "Paired over USB. Click \"Use this IP address\" to save the address and the pairing."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Currently connected to Wi-Fi \"%s\", IP address %s."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Currently connected by network cable, IP address %s."
+msgstr ""
+
+msgid "Currently not connected to any network."
+msgstr ""
+
+msgid "The list of Wi-Fi networks changed in the meantime. Please scan again."
+msgstr ""
+
+msgid "This network needs a password."
+msgstr ""
+
+msgid "The password is wrong."
+msgstr ""
+
+msgid "The printer cannot find this network."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Wi-Fi error: %s"
+msgstr ""
+
+msgid "The printer is in Wi-Fi setup by phone (it shows its own hotspot). Cancel the Wi-Fi setup on the printer display, then click \"Search\" again."
+msgstr ""
+
+msgid "Wi-Fi setup via USB is not available on this system yet. Connect the printer with a network cable, or set up Wi-Fi under Linux."
+msgstr ""
+
+msgid "No MakerBot printer found on USB. Check that the printer is switched on and has finished starting, that the cable is in the printer's USB port for computers, and that it is plugged into this computer directly rather than into a dock or hub."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Windows has not loaded a usable driver for this printer (driver: %s). Unplug the USB cable, wait 10 seconds and plug it in again. If a different driver was installed for the printer, for example with Zadig, remove it in the Device Manager so that Windows can load WinUSB."
+msgstr ""
+
+#, c-format, boost-format
+msgid "macOS does not allow access to the printer over USB (%s)."
+msgstr ""
+
+msgid "The printer was found, but this user may not access it. Run these commands once in a terminal (your password is needed), then unplug and reconnect the USB cable and click \"Search\" again. Instead, adding yourself to the group \"lp\" also works after logging in again (last line)."
+msgstr ""
+
+msgid "MakerBot's USB service is using the printer. Quit MakerBot Print and its USB service, unplug the USB cable and plug it in again, then click \"Search\" again."
+msgstr ""
+
+msgid "The printer is in use by another program, for example the printing system. Wait a moment and click \"Search\" again."
+msgstr ""
+
+msgid "The USB connection to the printer was lost."
+msgstr ""
+
+msgid "This USB device does not offer the expected printer connection."
+msgstr ""
+
+msgid "Connecting to the printer over USB... This printer model has not been tested with Wi-Fi setup via USB."
+msgstr ""
+
+msgid "Connecting to the printer over USB..."
+msgstr ""
+
+#, c-format, boost-format
+msgid "The printer does not answer yet (it may still be starting). Waiting... %d s"
+msgstr ""
+
+msgid "The printer does not answer over USB. Switch it off and on again, wait until it has started, then click \"Search\" again."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Printer \"%s\" answers over USB."
+msgstr ""
+
+msgid "The printer did not report its network state."
+msgstr ""
+
+msgid "The printer reports a fault of its Wi-Fi hardware."
+msgstr ""
+
+msgid "Wi-Fi is switched off on the printer."
+msgstr ""
+
+msgid "Wi-Fi is still starting on the printer. Click \"Scan networks\" in a moment."
+msgstr ""
+
+msgid "Switching Wi-Fi on..."
+msgstr ""
+
+msgid "Wi-Fi is switched on."
+msgstr ""
+
+msgid "open"
+msgstr ""
+
+msgid "password stored on the printer"
+msgstr ""
+
+msgid "password required"
+msgstr ""
+
+#, c-format, boost-format
+msgid "%s - signal %d %% - %s"
+msgstr ""
+
+msgid "Searching for Wi-Fi networks..."
+msgstr ""
+
+msgid "No Wi-Fi networks found. Click \"Scan networks\" to try again."
+msgstr ""
+
+#, c-format, boost-format
+msgid "%d Wi-Fi networks found. Select one, enter its password and click \"Connect\"."
+msgstr ""
+
+msgid "A Wi-Fi password has 8 to 63 characters."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Connecting the printer to \"%s\"... This can take up to 3 minutes."
+msgstr ""
+
+msgid "The printer cannot see this network right now. Bring the printer closer to the router or scan again."
+msgstr ""
+
+#, c-format, boost-format
+msgid "The printer did not answer within %d seconds."
+msgstr ""
+
+msgid "The printer has forgotten the wrong password. Enter the right one and click \"Connect\" again."
+msgstr ""
+
+msgid "The printer joined the network but has no IP address yet. Click \"Scan networks\" to look again."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Checking whether the printer can be reached at %s..."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Connected to \"%s\". IP address: %s"
+msgstr ""
+
+#, c-format, boost-format
+msgid "The printer answers at %s."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Another device answers at %s. Check the address before using it."
+msgstr ""
+
+#, c-format, boost-format
+msgid "This computer cannot reach the printer at %s. Is the computer in the same network?"
+msgstr ""
+
+msgid "The network cable is still plugged in. Unplug it so that the printer uses Wi-Fi."
+msgstr ""
 
 msgid "Assign the model's colours"
 msgstr ""
@@ -40958,6 +41296,23 @@ msgid ""
 msgstr ""
 "避免翹曲\n"
 "您知道嗎？當列印容易翹曲的材料（如 ABS）時，適當提高熱床溫度可以降低翹曲的機率。"
+
+#~ msgid "MakerBot Birdwing - Authorize Connection"
+#~ msgstr "MakerBot Birdwing – 授權連線"
+
+#~ msgid ""
+#~ "Please press the controller wheel on your MakerBot printer\n"
+#~ "to authorize the connection with Orca Slicer."
+#~ msgstr ""
+#~ "請按下 MakerBot 印表機上的控制輪，\n"
+#~ "以授權與 Orca Slicer 的連線。"
+
+#~ msgid ""
+#~ "Timeout - the printer did not respond.\n"
+#~ "Please try again and press the controller wheel within 120 seconds."
+#~ msgstr ""
+#~ "逾時 – 印表機未回應。\n"
+#~ "請重試並在 120 秒內按下控制輪。"
 
 # AI Translated
 #~ msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament"
