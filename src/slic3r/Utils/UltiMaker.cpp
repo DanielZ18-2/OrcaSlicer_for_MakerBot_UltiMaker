@@ -181,7 +181,8 @@ wxString UltiMaker::get_test_failed_msg (wxString &msg) const
 // Modified from PrusaLink::set_auth in OctoPrint.cpp
 void UltiMaker::set_auth(Http& http) const
 {
-    BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: set_auth, m_api_username of %1% and m_api_password of %2%") % get_api_username() % get_api_password();
+    // MakerBot / UltiMaker Fork: no user or key in the log, see generate_auth_creds().
+    BOOST_LOG_TRIVIAL(debug) << "UltiMaker: set_auth, digest credentials set";
     http.auth_digest(m_api_username, m_api_password);
 }
 
@@ -326,9 +327,10 @@ bool UltiMaker::generate_auth_creds(wxString &msg) const {
 		ret = false;
         })
         .on_complete([name, &msg, &ret](std::string body, unsigned) {
-            BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: body: %2%") % name % body;
+            // MakerBot / UltiMaker Fork: the body is the new user and key. With
+            // them anybody can send jobs to the printer, and a log goes along
+            // with bug reports, so it records only that the request went through.
             BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: POST request completed without error") % name;
-            BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Got credential verification: %2%") % name % body;
 
 			std::stringstream sin(body);
 			boost::property_tree::ptree pt;
@@ -339,8 +341,7 @@ bool UltiMaker::generate_auth_creds(wxString &msg) const {
 				// Extract the keys from the json
 				std::string id  = pt.get<std::string>("id", "");
 				std::string key = pt.get<std::string>("key", "");
-				BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: Got id and key. ID=%1%") % id;
-				BOOST_LOG_TRIVIAL(debug) << boost::format("UltiMaker: KEY=%1%") % key;
+				BOOST_LOG_TRIVIAL(debug) << "UltiMaker: Got id and key.";
 
 				if (id.empty() || key.empty()) {
 					BOOST_LOG_TRIVIAL(error) << boost::format("%1%: Either ID or KEY is empty.") % name;
