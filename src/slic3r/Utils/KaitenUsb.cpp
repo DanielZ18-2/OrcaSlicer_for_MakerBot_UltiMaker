@@ -752,8 +752,11 @@ std::string kaiten_usb_build_request(long long id, const std::string& method, co
     // ensure_ascii: kaiten's reader breaks on a UTF-8 character split over
     // two USB reads, so nothing but ASCII goes out.
     std::string s = req.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
-    if (s.size() % 512 == 0)
-        s.push_back(' '); // otherwise the last packet is full and the transfer does not end
+    // A transfer that ends with a full packet does not end for the printer's
+    // gadget (it waits for a short packet). Packets are 64 bytes at full
+    // speed and 512 at high speed: no request is a multiple of 64.
+    if (s.size() % 64 == 0)
+        s.push_back(' ');
     return s;
 }
 

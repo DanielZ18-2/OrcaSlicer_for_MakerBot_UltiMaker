@@ -257,7 +257,7 @@ TEST_CASE("kaiten framing steps over raw camera data and limits sizes", "[Kaiten
     CHECK(out.size() == 1);
 }
 
-TEST_CASE("USB requests are ASCII only and never a multiple of 512 bytes", "[KaitenUsb]")
+TEST_CASE("USB requests are ASCII only and never a multiple of 64 bytes", "[KaitenUsb]")
 {
     const std::string req = kaiten_usb_build_request(12, "wifi_connect",
                                                      json::array({ NET_PATH, std::string(GOOD_PASSWORD) + "\xe2\x82\xac\xf0\x9f\x98\x80" }));
@@ -268,20 +268,36 @@ TEST_CASE("USB requests are ASCII only and never a multiple of 512 bytes", "[Kai
     const json back = json::parse(req);
     CHECK(back["params"][1].get<std::string>() == std::string(GOOD_PASSWORD) + "\xe2\x82\xac\xf0\x9f\x98\x80");
 
-    // find a parameter length that lands exactly on 512 bytes
-    bool hit = false;
-    for (size_t n = 0; n < 600 && !hit; ++n) {
+    // every length that lands exactly on 64, 128, ... 512 bytes gets one space
+    int hits = 0;
+    for (size_t n = 0; n < 600; ++n) {
         const json params = json::array({ std::string(n, 'a') });
         const std::string plain = json{{"jsonrpc", "2.0"}, {"method", "ping"}, {"id", 1}, {"params", params}}.dump(-1, ' ', true);
-        if (plain.size() == 512) {
-            const std::string r = kaiten_usb_build_request(1, "ping", params);
-            CHECK(r.size() == 513);
+        const std::string r     = kaiten_usb_build_request(1, "ping", params);
+        CHECK(r.size() % 64 != 0);
+        if (plain.size() % 64 == 0) {
+            CHECK(r.size() == plain.size() + 1);
             CHECK(r.back() == ' ');
             CHECK_FALSE(json::parse(r, nullptr, false).is_discarded());
-            hit = true;
+            ++hits;
         }
     }
-    CHECK(hit);
+    CHECK(hits >= 8); // 64 .. 512 at least
+
+    // the fixed requests of the dialog, over the whole id range of a session
+    const std::string secret = kaiten_make_client_secret();
+    const std::vector<std::pair<std::string, json>> fixed = {
+        { "handshake", json::object() },     { "ping", json::object() },
+        { "network_state", json::object() }, { "wifi_scan", json::array({ true }) },
+        { "wifi_enable", json::object() },   { "get_authorized", json::object() },
+        { "add_local_auth", json::array({ KAITEN_PAIRING_USERNAME, secret }) },
+        { "wifi_forget", json::array({ NET_PATH }) },
+    };
+    for (long long id : { 100000LL, 123456LL, 899999LL, 900000LL, 999999LL, 1000000LL, 9999999LL })
+        for (const auto& m : fixed)
+            CHECK(kaiten_usb_build_request(id, m.first, m.second).size() % 64 != 0);
+    // wifi_enable used to be exactly 64 bytes with a six-digit id
+    CHECK(kaiten_usb_build_request(123456, "wifi_enable", json::object()).size() == 65);
 }
 
 TEST_CASE("only the Wi-Fi allow-list goes out over USB", "[KaitenUsb]")

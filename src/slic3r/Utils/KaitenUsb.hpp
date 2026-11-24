@@ -17,7 +17,8 @@
 // json_reader.py / jsonrpc.py / usb.py):
 //   * kaiten frames messages by counting braces, no newline needed;
 //   * every request is ASCII only (non-ASCII escaped as \uXXXX), small,
-//     and never a multiple of 512 bytes long (a short packet ends it);
+//     and never a multiple of 64 bytes long, so that it ends with a short
+//     packet at full speed (64) and at high speed (512) alike;
 //   * the host keeps reading all the time: kaiten pushes a
 //     system_notification every 1.5 s and drops a USB client whose
 //     messages cannot be written for 5 s;
@@ -188,7 +189,7 @@ private:
 bool        kaiten_usb_method_allowed(const std::string& method, const nlohmann::json& params,
                                       std::string& why);
 // JSON-RPC 2.0 request, ASCII only, padded with one space when its length
-// is a multiple of 512.
+// is a multiple of 64 (a full last packet would not end the transfer).
 std::string kaiten_usb_build_request(long long id, const std::string& method,
                                      const nlohmann::json& params);
 
