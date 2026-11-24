@@ -48,16 +48,11 @@ namespace Slic3r {
 static constexpr long REQUEST_TIMEOUT_CONNECT = 10;
 static constexpr long REQUEST_TIMEOUT_MAX     = 30;
 
-// Http.cpp hands a curl error over as "curl:<text>:\n<detail>\n[Error <code>]";
-// 28 is CURLE_OPERATION_TIMEDOUT, for the connection and the whole request.
+// A timeout the way PrintHost::format_error() recognises it; it then answers
+// with Upstream's translated PrintHost::timed_out_message().
 static bool is_timeout(const std::string &error)
 {
-	return error.find("[Error 28]") != std::string::npos;
-}
-
-static wxString timeout_message()
-{
-	return _L("The printer did not answer in time.");
+	return error.find("curl:Timeout was reached") != std::string::npos;
 }
 
 // MakerBot / UltiMaker Fork: the body of a GET that answers with a JSON
@@ -135,7 +130,7 @@ bool UltiMaker::test(wxString &msg) const
     http.on_error([&](std::string body, std::string error, unsigned status) {
         BOOST_LOG_TRIVIAL(error) << boost::format("%1%: Error getting system variant: %2%, HTTP %3%, body: `%4%`") % name % error % status % body;
         res = false;
-        msg = is_timeout(error) ? timeout_message() : format_error(body, error, status);
+        msg = format_error(body, error, status);
         })
         .on_complete([name, &res](std::string body, unsigned) {
             BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: Got system variant: %2%") % name % body;
@@ -221,7 +216,7 @@ bool UltiMaker::test_print_queue(wxString &msg) const
 		})
 		.on_error([&](std::string body, std::string error, unsigned status) {
 			BOOST_LOG_TRIVIAL(error) << boost::format("UltiMaker: print queue not reached: %1%, HTTP %2%, body: `%3%`") % error % status % body;
-			msg = is_timeout(error) ? timeout_message() : status == 404 ? no_queue : format_error(body, error, status);
+			msg = status == 404 ? no_queue : format_error(body, error, status);
 		})
 		.perform_sync();
 	BOOST_LOG_TRIVIAL(info) << "UltiMaker: print queue " << (res ? "found" : "not found");
@@ -389,7 +384,7 @@ bool UltiMaker::generate_auth_creds(wxString &msg) const {
 
     http.on_error([name, &msg, &ret](std::string body, std::string error, unsigned status) {
         BOOST_LOG_TRIVIAL(error) << boost::format("%1%: Error generating credentials: %2%, HTTP %3%, body: `%4%`") % name % error % status % body;
-        msg = is_timeout(error) ? timeout_message() : _L("Error generating credentials! See the log for details.");
+        msg = is_timeout(error) ? timed_out_message() : _L("Error generating credentials! See the log for details.");
 		ret = false;
         })
         .on_complete([name, &msg, &ret](std::string body, unsigned) {
@@ -461,7 +456,7 @@ std::string UltiMaker::test_auth() const {
 		BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: auth_status returned %2%") % name % auth_stat;
 
 		if (auth_stat == "timeout") {
-			return _u8L("The printer did not answer in time.");
+			return GUI::into_u8(timed_out_message());
 
 		} else if (auth_stat == "waiting") {
 			BOOST_LOG_TRIVIAL(info) << boost::format("%1%: Auth credentials are waiting for user approval at the physical machine.") % name;
