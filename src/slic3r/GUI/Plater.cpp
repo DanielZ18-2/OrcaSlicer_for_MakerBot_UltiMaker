@@ -11357,8 +11357,13 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             else if ((validated == VALIDATE_PRESETS_PRINTER_NOT_FOUND) || (validated == VALIDATE_PRESETS_FILAMENTS_NOT_FOUND)) {
                                 std::string warning_message;
                                 warning_message += "\n";
-                                for (std::set<std::string>::iterator it=modified_gcodes.begin(); it!=modified_gcodes.end(); ++it)
-                                    warning_message += "-" + *it + "\n";
+                                for (std::set<std::string>::iterator it=modified_gcodes.begin(); it!=modified_gcodes.end(); ++it) {
+                                    // MakerBot / UltiMaker Fork: an empty name is a project config that names
+                                    // no printer preset; validate_presets() skips empty filament names only.
+                                    // Listed as a bare "-", the warning looked empty.
+                                    const std::string name = it->empty() ? _u8L("Printer settings without a preset name") : *it;
+                                    warning_message += "-" + name + "\n";
+                                }
                                 warning_message += "\n";
                                 //show_info(q, _L("The 3MF has the following customized filament or printer presets:") + warning_message + _L("Please confirm that the G-code within these presets is safe to prevent any damage to the machine!"), _L("Customized Preset"));
                                 MessageDialog dlg(q, _L("The 3MF has the following customized filament or printer presets:") + from_u8(warning_message)+ _L("Please confirm that the G-code within these presets is safe to prevent any damage to the machine!"), _L("Customized Preset"));

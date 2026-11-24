@@ -9127,3 +9127,18 @@ TEST_CASE("The cloud diff force-emits a disabled override only where the cloud w
     // An ironing override defaults to nil: an absent key stays nil, so it is not sent.
     CHECK(key_values.count("filament_ironing_flow") == 0);
 }
+
+// The "Customized Preset" warning on loading a 3MF lists the names validate_presets() reports.
+TEST_CASE("A project config that names no printer preset is reported under an empty name", "[Preset][Bundle]")
+{
+    PresetBundle       bundle;
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    config.set_key_value("printer_settings_id", new ConfigOptionString(""));
+    config.set_key_value("inherits_group", new ConfigOptionStrings());
+    config.set_key_value("filament_settings_id", new ConfigOptionStrings({""}));
+
+    std::set<std::string> names;
+    CHECK(bundle.validate_presets("project.3mf", config, names) == VALIDATE_PRESETS_PRINTER_NOT_FOUND);
+    // The empty filament name is skipped, the empty printer name is not.
+    CHECK(names == std::set<std::string>{""});
+}
