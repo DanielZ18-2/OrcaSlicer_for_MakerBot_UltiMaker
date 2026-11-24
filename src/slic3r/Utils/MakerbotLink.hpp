@@ -138,6 +138,11 @@ struct TransferRequest
 TransferRequest parse_transfer_request(const nlohmann::json& message);
 bool crc_matches(const std::string& data, unsigned long long crc);
 
+// unload_filament heats the nozzle to temperature first (conveyor
+// machine/birdwing.py: tool_index, temperature_settings). Without a
+// temperature (0 or less) the printer's own one applies.
+Request unload_request(int tool_index, int temperature);
+
 } // namespace kaiten
 
 // Persistent plaintext kaiten session on port 9999. Opened once (e.g. when

@@ -206,3 +206,11 @@ TEST_CASE("The printer logs come as MakerBot Print fetches them", "[MakerbotLink
     CHECK(kaiten::crc_matches("123456789", 3421780262ULL));
     CHECK_FALSE(kaiten::crc_matches("123456780", 3421780262ULL));
 }
+
+TEST_CASE("Unloading heats the nozzle to the material's temperature", "[MakerbotLink]")
+{
+    const kaiten::Request r = kaiten::unload_request(1, 240);
+    CHECK(r.method == "unload_filament");
+    CHECK(r.params == nlohmann::json({{"tool_index", 1}, {"temperature_settings", 240}}));
+    CHECK(kaiten::unload_request(0, 0).params == nlohmann::json({{"tool_index", 0}}));
+}

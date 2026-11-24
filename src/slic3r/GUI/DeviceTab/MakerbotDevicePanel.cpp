@@ -25,6 +25,7 @@
 #include <wx/graphics.h>
 #include <wx/dcbuffer.h>
 #include <wx/choicdlg.h>
+#include <wx/numdlg.h>
 #include <wx/filedlg.h>
 #include <wx/utils.h>          // wxLaunchDefaultBrowser (Available-Firmware-Button)
 #include <wx/log.h>
@@ -207,14 +208,14 @@ static std::string birdwing_smart_extruder_config_value(int tool_id)
 // Reads an integer option (e.g. filament temperature) from the full,
 // merged config (printer+print+filament) - 0 if not set
 // or the key does not exist (no heating instead of guessing).
-static int filament_int_option_or_zero(const char* key)
+static int filament_int_option_or_zero(const char* key, size_t index = 0)
 {
     PresetBundle* bundle = wxGetApp().preset_bundle;
     if (!bundle) return 0;
     const DynamicPrintConfig& cfg = bundle->full_config();
     if (const auto* opt = cfg.option<ConfigOptionInts>(key)) {
         if (!opt->values.empty())
-            return opt->values[0];
+            return opt->values[index < opt->values.size() ? index : 0];
     }
     return 0;
 }
@@ -1585,13 +1586,32 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
         params["temperature_settings"] = {dlg.nozzle0(), dlg.nozzle1(), 0, dlg.chamber()};
     } else if (action_id == "unload_filament") {
         // RPC confirmed by source-code analysis (conveyor 3.10.1,
-        // birdwing.py:2084-2096) - no longer a guess. tool_index 0:
-        // only case for single-extruder Z18 (dual extrusion above
-        // already excluded). 215 C PLA default, since no
-        // material/temperature selection UI exists.
-        method = "unload_filament";
-        params["tool_index"] = 0;
-        params["temperature_settings"] = 215;
+        // birdwing.py:2084-2096). The nozzle heats to the temperature of
+        // the material first: the one of the filament profile, which the
+        // user can change here; 215 C when the profile has none.
+        int tool = 0;
+        if (m_category == MBDeviceCategory::Lava) {
+            wxArrayString extruders;
+            extruders.Add(_L("Extruder 1 (Model)"));
+            extruders.Add(_L("Extruder 2 (Support)"));
+            tool = wxGetSingleChoiceIndex(_L("Unload which extruder?"), _L("Unload Filament"), extruders, this);
+            if (tool < 0)
+                return;
+        }
+        int temperature = filament_int_option_or_zero("nozzle_temperature", size_t(tool));
+        if (temperature <= 0)
+            temperature = 215;
+        const long chosen = wxGetNumberFromUser(_L("The nozzle heats up to this temperature, "
+                                                   "then the printer pulls the filament out."),
+                                                _L("Temperature (\u00b0C):"), _L("Unload Filament"),
+                                                temperature, 150, 300, this);
+        if (chosen < 0)
+            return;
+        const kaiten::Request unload = kaiten::unload_request(tool, int(chosen));
+        method          = unload.method;
+        params          = unload.params;
+        timeout_s       = 10;
+        success_message = _L("Unloading started. Follow the steps on the printer.");
     } else {
         BOOST_LOG_TRIVIAL(warning) << "MakerbotDevicePanel: unknown action_id '" << action_id << "'";
         return;

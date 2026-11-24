@@ -280,6 +280,14 @@ TransferRequest parse_transfer_request(const nlohmann::json& m)
     return t;
 }
 
+Request unload_request(int tool_index, int temperature)
+{
+    Request r{"unload_filament", {{"tool_index", tool_index}}};
+    if (temperature > 0)
+        r.params["temperature_settings"] = temperature;
+    return r;
+}
+
 bool crc_matches(const std::string& data, unsigned long long crc)
 {
     uLong own = crc32(0L, Z_NULL, 0);
