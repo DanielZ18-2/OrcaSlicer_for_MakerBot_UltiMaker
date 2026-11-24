@@ -191,7 +191,7 @@ MakerbotUsbWifiDialog::~MakerbotUsbWifiDialog()
 {
     *m_alive = false;
     close_session();
-    kaiten_wipe(m_pairing);
+    m_pairing.clear();
     // A running job only holds its own copies (session, strings); it ends
     // on its own once the session is closed. Never block the GUI on it.
     if (m_worker.joinable())
@@ -243,27 +243,43 @@ void MakerbotUsbWifiDialog::update_buttons()
     m_btn_enable->Enable(!m_busy && open);
     m_btn_connect->Enable(!m_busy && open && m_networks->GetSelection() != wxNOT_FOUND);
     m_btn_apply->Enable(!m_busy && !m_result_ip.empty());
-    m_btn_pair->Show(m_pair_offered && m_pairing.empty());
+    m_btn_pair->Show(m_pair_offered);
     m_btn_pair->Enable(!m_busy && open);
     Layout();
 }
 
 std::string MakerbotUsbWifiDialog::take_pairing()
 {
-    std::string token = m_pairing;
-    kaiten_wipe(m_pairing);
+    // Only the pairing of the printer whose address selected_ip() is.
+    std::string token = m_pairing.token(m_iserial);
+    m_pairing.clear();
     return token;
+}
+
+void MakerbotUsbWifiDialog::show_paired()
+{
+    if (m_result_ip.empty() && m_state.valid && !m_state.ip.empty())
+        m_result_ip = m_state.ip; // the printer's own address, reported over this cable
+    set_status(m_result_ip.empty() ?
+                   _L("Paired over USB. Connect the printer to a network: the pairing is saved together "
+                      "with its IP address.") :
+                   _L("Paired over USB. Click \"Use this IP address\" to save the address and the pairing."));
+    update_buttons();
 }
 
 void MakerbotUsbWifiDialog::pair_over_usb()
 {
     if (m_busy || !m_session || !m_session->alive() || !m_pair_offered)
         return;
+    const std::string printer = m_iserial;
+    if (m_pairing.has(printer)) {
+        show_paired(); // a second click: no second pair on the printer
+        return;
+    }
     set_status(_L("Pairing over USB..."));
-    auto              alive   = m_alive;
-    auto              session = m_session;
-    const std::string ip      = m_state.valid ? m_state.ip : std::string();
-    run_job([this, alive, session, ip] {
+    auto alive   = m_alive;
+    auto session = m_session;
+    run_job([this, alive, session, printer] {
         // add_local_auth adds one more (secret, code) pair to the printer's
         // account "OrcaSlicer"; earlier pairs and the button pairing stay valid.
         std::string secret = kaiten_make_client_secret();
@@ -293,24 +309,18 @@ void MakerbotUsbWifiDialog::pair_over_usb()
         auto token = std::make_shared<std::string>(secret + ":" + code);
         kaiten_wipe(secret);
         kaiten_wipe(code);
-        post_ui(alive, [this, token, ip] {
-            kaiten_wipe(m_pairing);
-            m_pairing.swap(*token);
-            if (m_result_ip.empty() && !ip.empty())
-                m_result_ip = ip; // the printer's own address, reported over this cable
-            set_status(m_result_ip.empty() ?
-                           _L("Paired over USB. Connect the printer to a network: the pairing is saved together "
-                              "with its IP address.") :
-                           _L("Paired over USB. Click \"Use this IP address\" to save the address and the pairing."));
+        post_ui(alive, [this, token, printer] {
+            m_pairing.store(printer, *token);
+            show_paired();
         });
     });
 }
 
 void MakerbotUsbWifiDialog::close_session()
 {
-    // A pairing belongs to the printer of this session only.
+    // The pairing stays for this dialog (one pair per printer); take_pairing()
+    // hands it out only for the printer it belongs to.
     m_pair_offered = false;
-    kaiten_wipe(m_pairing);
     if (m_session) {
         m_session->stop(); // wakes a waiting call; the USB interface goes back to the system
         m_session.reset();

@@ -52,6 +52,7 @@ private:
     void connect_selected();
     void enable_wifi();
     void pair_over_usb();
+    void show_paired();
     void close_session();
 
     void run_job(std::function<void()> job); // one printer job at a time
@@ -89,7 +90,7 @@ private:
     bool                              m_busy { false };
     bool                              m_wifi_off { false };
     bool                              m_pair_offered { false }; // get_authorized answered (B13)
-    std::string                       m_pairing;                // secret, never logged or shown
+    KaitenPairingCache                m_pairing;                // secret, never logged or shown
     std::thread                       m_worker;
     std::shared_ptr<std::atomic<bool>> m_alive { std::make_shared<std::atomic<bool>>(true) };
 };

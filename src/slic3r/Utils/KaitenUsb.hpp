@@ -226,6 +226,38 @@ struct KaitenAuthSummary
 };
 bool kaiten_parse_authorized(const nlohmann::json& result, KaitenAuthSummary& out);
 
+// At most one (secret, code) pair per dialog and printer: pairing the same
+// printer again reuses it instead of adding one more pair to its account.
+// The token is wiped by clear() and on destruction.
+class KaitenPairingCache
+{
+public:
+    KaitenPairingCache() = default;
+    KaitenPairingCache(const KaitenPairingCache&)            = delete;
+    KaitenPairingCache& operator=(const KaitenPairingCache&) = delete;
+    ~KaitenPairingCache() { clear(); }
+
+    bool has(const std::string& printer) const { return !m_token.empty() && printer == m_printer; }
+    // Takes the token over; `token` is left empty.
+    void store(const std::string& printer, std::string& token)
+    {
+        clear();
+        m_printer = printer;
+        m_token.swap(token);
+    }
+    // A copy for that printer, "" for any other.
+    std::string token(const std::string& printer) const { return has(printer) ? m_token : std::string(); }
+    void clear()
+    {
+        kaiten_wipe(m_token);
+        m_printer.clear();
+    }
+
+private:
+    std::string m_printer;
+    std::string m_token;
+};
+
 // -- Session --------------------------------------------------------------------
 class KaitenUsbSession
 {

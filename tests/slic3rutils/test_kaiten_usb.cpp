@@ -633,6 +633,22 @@ TEST_CASE("pairing over USB: read-only pre-check, then add_local_auth", "[Kaiten
     }
 }
 
+TEST_CASE("one pairing per printer and dialog", "[KaitenUsb][Security]")
+{
+    KaitenPairingCache cache;
+    CHECK_FALSE(cache.has("A"));
+    std::string token = "orca_abcdefghijklmnop:QwErTyUiOpAsDfGhJkLzXcVbNmQwErTy"; // made up
+    cache.store("A", token);
+    CHECK(token.empty()); // taken over, no copy left with the caller
+    CHECK(cache.has("A"));
+    CHECK_FALSE(cache.has("B"));
+    CHECK(cache.token("B").empty()); // never handed out for another printer
+    CHECK(cache.token("A") == "orca_abcdefghijklmnop:QwErTyUiOpAsDfGhJkLzXcVbNmQwErTy");
+    cache.clear();
+    CHECK_FALSE(cache.has("A"));
+    CHECK(cache.token("A").empty());
+}
+
 TEST_CASE("MakerBot's USB service is recognised by its signal folder", "[KaitenUsb]")
 {
     namespace bfs = boost::filesystem;
