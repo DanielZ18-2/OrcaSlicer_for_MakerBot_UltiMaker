@@ -689,6 +689,17 @@ TEST_CASE("one pairing per printer and dialog", "[KaitenUsb][Security]")
     cache.clear();
     CHECK_FALSE(cache.has("A"));
     CHECK(cache.token("A").empty());
+
+    // A printer without a serial number: nothing kept, nothing handed out.
+    std::string orphan = "orca_abcdefghijklmnop:AsDfGhJkLzXcVbNmQwErTyUiOpAsDfGh"; // made up
+    cache.store("", orphan);
+    CHECK(orphan.empty());
+    CHECK_FALSE(cache.has(""));
+    CHECK(cache.token("").empty());
+    std::string kept = "orca_abcdefghijklmnop:QwErTyUiOpAsDfGhJkLzXcVbNmQwErTy";
+    cache.store("A", kept);
+    cache.store("", orphan); // leaves the pair of A alone
+    CHECK(cache.has("A"));
 }
 
 TEST_CASE("MakerBot's USB service is recognised by its signal folder", "[KaitenUsb]")

@@ -540,7 +540,7 @@ void MakerbotUsbWifiDialog::open_device(size_t index)
             m_session      = session;
             m_iserial      = iserial;
             m_state        = st;
-            m_pair_offered = can_pair;
+            m_pair_offered = can_pair && !iserial.empty(); // the pair is kept per printer
             m_current_path.clear();
             wxString text = name.empty() ? wxString() : wxString::Format(_L("Printer \"%s\" answers over USB."), from_u8(name)) + "\n";
             if (!st.valid) {

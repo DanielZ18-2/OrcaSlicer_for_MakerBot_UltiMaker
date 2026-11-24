@@ -262,10 +262,18 @@ public:
     KaitenPairingCache& operator=(const KaitenPairingCache&) = delete;
     ~KaitenPairingCache() { clear(); }
 
-    bool has(const std::string& printer) const { return !m_token.empty() && printer == m_printer; }
-    // Takes the token over; `token` is left empty.
+    bool has(const std::string& printer) const
+    {
+        return !printer.empty() && !m_token.empty() && printer == m_printer;
+    }
+    // Takes the token over; `token` is left empty. Without a printer id
+    // nothing is kept: two printers without one could not be told apart.
     void store(const std::string& printer, std::string& token)
     {
+        if (printer.empty()) {
+            kaiten_wipe(token);
+            return;
+        }
         clear();
         m_printer = printer;
         m_token.swap(token);
