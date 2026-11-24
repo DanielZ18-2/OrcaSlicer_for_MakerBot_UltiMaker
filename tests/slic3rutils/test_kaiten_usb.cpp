@@ -63,16 +63,21 @@ public:
     bool   gone { false };       // read() reports a vanished device
     bool   noise { true };       // notifications, stale answers, camera data
     bool   write_fails { false }; // write() fails like a USB timeout
+    int    fail_next_writes { 0 }; // so many writes fail, then they work
+    size_t packet { 512 };         // max_packet_out()
 
     std::vector<std::string> raw_requests;
 
     bool open(std::string&, OpenError& kind) override { kind = OpenError::None; return true; }
     void close() override {}
+    size_t max_packet_out() const override { return packet; }
 
     bool write(const std::string& data, int, std::string& error) override
     {
         std::lock_guard<std::mutex> lk(m_mutex);
-        if (write_fails) {
+        if (write_fails || fail_next_writes > 0) {
+            if (fail_next_writes > 0)
+                --fail_next_writes;
             error = "fake: write timeout";
             return false;
         }
@@ -384,12 +389,13 @@ TEST_CASE("timeouts and a vanished device end a call", "[KaitenUsb]")
     CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 100));
 }
 
-TEST_CASE("a failed write ends the session", "[KaitenUsb]")
+TEST_CASE("a failed write longer than one packet ends the session", "[KaitenUsb]")
 {
     SessionRig  rig(0);
     json        resp;
     std::string err;
     REQUIRE(rig.session->call("ping", json::object(), resp, err, 5000));
+    rig.fake->packet      = 16; // the request is longer than one packet
     rig.fake->write_fails = true;
     CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 5000));
     CHECK(err == "fake: write timeout");
@@ -399,6 +405,22 @@ TEST_CASE("a failed write ends the session", "[KaitenUsb]")
     CHECK_FALSE(rig.session->call("network_state", json::object(), resp, err, 1000));
     CHECK(err.find("USB write failed") != std::string::npos);
     CHECK(rig.fake->raw_requests.size() == sent); // nothing more goes out
+}
+
+TEST_CASE("a write timeout of one packet keeps the session", "[KaitenUsb]")
+{
+    SessionRig  rig(0);
+    json        resp;
+    std::string err;
+    // The printer is still starting and does not read: the first handshake
+    // runs into the write timeout, the second one is answered.
+    rig.fake->fail_next_writes = 1;
+    CHECK_FALSE(rig.session->call("handshake", json::object(), resp, err, 3000));
+    CHECK(err == "fake: write timeout");
+    CHECK(rig.session->alive()); // one packet: nothing of it is on the wire
+    REQUIRE(rig.session->call("handshake", json::object(), resp, err, 3000));
+    CHECK(resp["result"]["machine_type"] == "moose");
+    CHECK(rig.fake->raw_requests.size() == 1);
 }
 
 TEST_CASE("kaiten results and errors are read defensively", "[KaitenUsb]")
@@ -441,8 +463,10 @@ TEST_CASE("a broken session can be started again", "[KaitenUsb]")
     REQUIRE(rig.session->start(err, kind)); // no std::terminate on the old reader
     CHECK(rig.session->call("ping", json::object(), resp, err, 5000));
 
+    rig.fake->packet      = 16; // longer than one packet: the session ends
     rig.fake->write_fails = true; // the reader still runs
     CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 5000));
+    CHECK_FALSE(rig.session->alive());
     rig.fake->write_fails = false;
     REQUIRE(rig.session->start(err, kind));
     CHECK(rig.session->call("ping", json::object(), resp, err, 5000));

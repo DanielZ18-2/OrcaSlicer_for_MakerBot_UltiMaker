@@ -525,6 +525,11 @@ public:
         return true;
     }
 
+    size_t max_packet_out() const override
+    {
+        return m_dev.max_packet_out > 0 ? size_t(m_dev.max_packet_out) : 64; // wMaxPacketSize from sysfs
+    }
+
     bool read(std::string& out, int timeout_ms, std::string& error) override
     {
         if (m_fd < 0) {
@@ -1099,7 +1104,8 @@ bool KaitenUsbSession::call(const std::string& method, const nlohmann::json& par
         return false;
     }
     log("-> " + method + " #" + std::to_string(id)); // never the parameters
-    bool written = false;
+    const size_t size    = request.size();
+    bool         written = false;
     {
         std::lock_guard<std::mutex> wl(m_write_mutex);
         written = m_transport->write(request, 5000, error);
@@ -1111,10 +1117,16 @@ bool KaitenUsbSession::call(const std::string& method, const nlohmann::json& par
             std::lock_guard<std::mutex> lk(m_mutex);
             m_pending.erase(id);
         }
-        // Part of the request may be on the wire: the channel is unusable
-        // (KaitenUsbTransport::write), so later calls fail at once.
-        m_alive = false;
-        fail_all("USB write failed: " + error);
+        // One USB packet is accepted whole or not at all: after a failed
+        // write of at most one packet the channel is clean and the caller
+        // may try again (a printer that is still starting does not read
+        // yet). Of a longer request a part may be on the wire: then the
+        // channel is unusable (KaitenUsbTransport::write) and later calls
+        // fail at once.
+        if (size > m_transport->max_packet_out()) {
+            m_alive = false;
+            fail_all("USB write failed: " + error);
+        }
         return false;
     }
     std::unique_lock<std::mutex> lk(m_mutex);

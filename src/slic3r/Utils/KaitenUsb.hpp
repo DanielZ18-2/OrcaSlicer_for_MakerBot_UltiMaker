@@ -144,12 +144,17 @@ public:
 
     virtual ~KaitenUsbTransport() = default;
     virtual bool open(std::string& error, OpenError& kind) = 0;
-    // Sends all bytes or fails. A failure leaves the channel unusable.
+    // Sends all bytes or fails. A failure leaves the channel unusable,
+    // unless the data fit into one USB packet (see max_packet_out()).
     virtual bool write(const std::string& data, int timeout_ms, std::string& error) = 0;
     // Waits up to timeout_ms and appends whatever arrived (maybe nothing).
     // Returns false only when the device is gone or the channel broke.
     virtual bool read(std::string& out, int timeout_ms, std::string& error) = 0;
     virtual void close() = 0;
+    // The largest write that goes out as one USB packet. A packet is
+    // accepted whole or not at all, so a failed write of at most this size
+    // leaves nothing on the wire. 64 (full speed) when not known better.
+    virtual size_t max_packet_out() const { return 64; }
 };
 
 // Native transport for the device (Linux: usbfs). nullptr when the
