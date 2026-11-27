@@ -11095,6 +11095,9 @@ msgstr "最大體積流量測試"
 msgid "Z offset calibration: the printer's bed is too small for this test."
 msgstr ""
 
+msgid "Z offset calibration: the bed is too small for the corner patches; only the middle row is printed."
+msgstr ""
+
 msgid "Z offset calibration: could not build the test model."
 msgstr ""
 
@@ -11106,6 +11109,13 @@ msgid "%d tiles."
 msgstr ""
 
 msgid "Tile 1 (first in the row) has the smallest nozzle-to-bed gap; the gap grows toward the last tile. Pick the smoothest tile -- its position gives the offset."
+msgstr ""
+
+msgid "The tiles print from the highest to the lowest: tile 1, on the left, comes last."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 from left to right and by the bars on their flags. The highest patches print first."
 msgstr ""
 
 msgid "VFA test"
@@ -26294,8 +26304,24 @@ msgstr ""
 msgid "End layer height: "
 msgstr ""
 
+msgid "Check the bed leveling too (corner patches)"
+msgstr ""
+
 msgid "Each patch is printed at a different commanded layer height and is labeled with a printed flag showing that height. Pick the patch with the cleanest first layer, then change the printer's Z offset by (patch height - first layer height)."
 msgstr "每個區塊以不同的指定層高列印，並帶有顯示該高度的列印小旗。選擇首層最乾淨的區塊，然後將印表機的 Z 偏移變更（區塊高度 − 首層高度）。"
+
+#, c-format, boost-format
+msgid "The heights are first-layer heights, not changes to the Z offset. A patch at %s mm, the first layer height of the process profile, prints with the printer's current Z offset; lower patches print closer to the bed, higher ones farther away. The default range is centered on that height. Do not change the Z offset before the test."
+msgstr ""
+
+msgid "Each patch carries a flag with its height. Pick the patch with the cleanest first layer. The patches print from the highest to the lowest, patch 1 on the left last. If the printer stops with a filament jam, that patch is too close: cancel the print and judge the patches finished before it. A jam already on the first patch has another cause: cancel the print and find it before you repeat the test."
+msgstr ""
+
+msgid "On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = current Z offset - (patch height - first layer height)."
+msgstr ""
+
+msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 from left to right and by 1 to 3 bars on the flag. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. All patches, the corner patches too, print from the highest to the lowest."
+msgstr ""
 
 msgid ""
 "Please input valid values:\n"
