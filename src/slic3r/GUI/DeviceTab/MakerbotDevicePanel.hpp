@@ -11,6 +11,7 @@
 #include <wx/checkbox.h>
 #include <wx/timer.h>
 #include <wx/image.h>
+#include <chrono>
 #include <memory>
 #include <cstdint>
 
@@ -52,7 +53,17 @@ private:
     // --- Global Z-offset calibration (Birdwing/Lava/UltiMaker only) ---
     wxSlider*   m_z_offset_slider = nullptr;
     double      m_z_offset_max_mm = 2.0; // from get_available_z_offset_adjustment
-    wxTimer*    m_z_offset_send_timer = nullptr; // debounced send (slider)
+    // Debounced send of a slider move: a member with a fixed id, bound once
+    // in the constructor and stopped before each rebuild. A timer created per
+    // rebuild outlived its slider and could send the next printer's start
+    // value (0.00 mm).
+    static const int ID_Z_OFFSET_TIMER = wxID_HIGHEST + 103;
+    wxTimer     m_z_offset_send_timer;
+    bool        m_z_offset_known = false;          // the printer's value was read since the rebuild
+    bool        m_z_offset_moved = false;          // the slider moved since that value was loaded
+    uint64_t    m_z_offset_move_generation = 0;    // UI generation of that move
+    std::chrono::steady_clock::time_point m_z_offset_last_read{}; // end of the last read
+    int         m_z_offset_failures = 0;           // reads in a row without a value
     wxTextCtrl* m_z_offset_text   = nullptr;
 
     // --- Telemetry & extruder information (all families, content varies) ---
@@ -141,9 +152,9 @@ private:
 
     // --- Event Handlers ---
     void on_zoom_changed(wxCommandEvent& event);
-    void on_z_offset_slider_changed(wxCommandEvent& event);
     void on_telemetry_tick(wxTimerEvent& event);
     void on_camera_tick(wxTimerEvent& event); // P5c: own camera tick (1s)
+    void on_z_offset_timer(wxTimerEvent& event); // debounced Z offset send
 
     // --- Helper Methods ---
     static MBDeviceCategory category_for_config(const DynamicPrintConfig& config);
@@ -158,7 +169,9 @@ private:
     void set_kaiten_session(std::shared_ptr<KaitenSession> session);
     void apply_capability_check();
     void apply_z_offset_range(double max_mm); // slider limit per model (B1)
-    void apply_z_offset_value(double value_mm); // mirror the firmware value into the UI
+    // Mirror the firmware value into the UI; read = false: the printer did not
+    // tell it, and the controls stay off instead of offering 0.00 as its value.
+    void apply_z_offset_value(double value_mm, bool read = true);
     void apply_firmware_version(const std::string& version); // cache version + report change
     void set_telemetry_error(const std::string& error);
     void set_extruder_info(const wxString& type_text, const wxString& status_text);

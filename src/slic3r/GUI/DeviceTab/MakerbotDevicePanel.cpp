@@ -226,10 +226,12 @@ public:
                         std::unique_ptr<PrintHost> host,
                         std::shared_ptr<KaitenSession> session,
                         bool capability_already_checked,
-                        bool dual = false)
+                        bool dual = false,
+                        bool reread_z_offset = false)
         : m_panel(panel), m_host(std::move(host)), m_session(std::move(session)),
           m_capability_checked_in(capability_already_checked), m_dual(dual),
-          m_generation(panel ? panel->m_ui_generation : 0)
+          m_generation(panel ? panel->m_ui_generation : 0),
+          m_reread_z_offset(reread_z_offset)
     {}
 
     void process(Ctl& /*ctl*/) override {
@@ -257,22 +259,7 @@ public:
                 try { m_z_offset_max = zr_resp.at("result").get<double>(); }
                 catch (...) { /* Default behalten */ }
             }
-            nlohmann::json zc_resp; std::string zc_err;
-            bool zc_read = false;
-            if (m_session->call("get_z_adjusted_offset",
-                                nlohmann::json::object(), zc_resp, zc_err)) {
-                try { m_z_offset_value = zc_resp.at("result").get<double>(); zc_read = true; }
-                catch (...) { zc_err = "the answer carries no number"; }
-            }
-            // A failed read leaves the slider at 0.00 mm, which looks like a
-            // value the printer reported; the log tells the two apart. On the
-            // printer a larger value brings the nozzle closer to the plate.
-            if (zc_read)
-                BOOST_LOG_TRIVIAL(info) << "KaitenTelemetryJob: the printer reports a Z offset of "
-                                        << m_z_offset_value << " mm";
-            else
-                BOOST_LOG_TRIVIAL(warning) << "KaitenTelemetryJob: reading the Z offset failed ("
-                                           << zc_err << "), the panel shows 0.00 mm instead";
+            read_z_offset_value();
             // The cloud settings change only from a client: read once per session.
             nlohmann::json cs_resp; std::string cs_err;
             if (m_session->call("get_cloud_services_info", nlohmann::json::object(), cs_resp, cs_err))
@@ -280,6 +267,10 @@ public:
             m_capability_checked_in = true;  // fix: capability only once per session
             m_capability_checked_out = true;
         }
+
+        // The panel asks again while the value is unknown and the printer idle.
+        if (m_reread_z_offset && !m_dual && !m_z_offset_attempted)
+            read_z_offset_value();
 
         nlohmann::json resp; std::string error;
         if (!m_session->call("get_system_information", nlohmann::json::object(), resp, error, 5)) {
@@ -423,8 +414,10 @@ public:
             m_panel->apply_capability_check();
             if (!m_dual) {
                 m_panel->apply_z_offset_range(m_z_offset_max);
-                m_panel->apply_z_offset_value(m_z_offset_value);
+                m_panel->apply_z_offset_value(m_z_offset_value, m_z_offset_read);
             }
+        } else if (m_z_offset_attempted && !m_dual) {
+            m_panel->apply_z_offset_value(m_z_offset_value, m_z_offset_read);
         }
 
         if (!m_firmware_version.empty())
@@ -466,6 +459,30 @@ private:
     bool m_capability_checked_out   = false;
     double m_z_offset_max           = 2.0;
     double m_z_offset_value         = 0.0;
+    bool m_z_offset_read            = false; // get_z_adjusted_offset answered with a number
+    bool m_z_offset_attempted       = false; // this job asked for it
+    bool m_reread_z_offset          = false; // the panel wants it again (value unknown, printer idle)
+
+    // get_z_adjusted_offset. Until it answers with a number the panel keeps
+    // the Z offset controls locked, so a 0.00 that is no printer value is
+    // never offered. E6's scripts look for "reading the Z offset failed".
+    // On the printer a larger value brings the nozzle closer to the plate.
+    void read_z_offset_value() {
+        m_z_offset_attempted = true;
+        nlohmann::json zc_resp; std::string zc_err;
+        m_z_offset_read = false;
+        if (m_session->call("get_z_adjusted_offset", nlohmann::json::object(), zc_resp, zc_err)) {
+            try { m_z_offset_value = zc_resp.at("result").get<double>(); m_z_offset_read = true; }
+            catch (...) { zc_err = "the answer carries no number"; }
+        }
+        if (m_z_offset_read)
+            BOOST_LOG_TRIVIAL(info) << "KaitenTelemetryJob: the printer reports a Z offset of "
+                                    << m_z_offset_value << " mm";
+        else
+            BOOST_LOG_TRIVIAL(warning) << "KaitenTelemetryJob: reading the Z offset failed ("
+                                       << zc_err << "), the controls stay locked until the printer"
+                                          " reports its value";
+    }
     bool m_ok                       = false;
     std::string m_error;
     std::string m_firmware_version;
@@ -812,9 +829,12 @@ MakerbotDevicePanel::MakerbotDevicePanel(wxWindow* parent)
     this->Bind(wxEVT_TIMER, &MakerbotDevicePanel::on_telemetry_tick, this, ID_TELEMETRY_TIMER);
     m_camera_timer.SetOwner(this, ID_CAMERA_TIMER);
     this->Bind(wxEVT_TIMER, &MakerbotDevicePanel::on_camera_tick, this, ID_CAMERA_TIMER);
+    m_z_offset_send_timer.SetOwner(this, ID_Z_OFFSET_TIMER);
+    this->Bind(wxEVT_TIMER, &MakerbotDevicePanel::on_z_offset_timer, this, ID_Z_OFFSET_TIMER);
 }
 
 MakerbotDevicePanel::~MakerbotDevicePanel() {
+    m_z_offset_send_timer.Stop();
     stop_telemetry_polling();
 }
 
@@ -890,6 +910,14 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
                           kaiten::channel_for(flavor, bot_type) == kaiten::Channel::Method;
         m_sketch        = bot_type.rfind("sketch", 0) == 0;
     }
+
+    // A pending Z offset send belongs to the slider destroyed below and to
+    // the printer shown so far: drop it, and the value read from that printer.
+    m_z_offset_send_timer.Stop();
+    m_z_offset_known    = false;
+    m_z_offset_moved    = false;
+    m_z_offset_failures = 0;
+    m_z_offset_last_read = {};
 
     // Clear existing UI elements to prevent stacking during printer switch
     m_main_sizer->Clear(true);
@@ -1053,16 +1081,14 @@ void MakerbotDevicePanel::build_z_offset_section() {
     (m_col_right ? m_col_right : m_main_sizer)->Add(z_offset_warn, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(5));
 
     // --- Z-Offset-Eingabe (Neuverdrahtung) -------------------------------
-    m_z_offset_send_timer = new wxTimer(this);
-    this->Bind(wxEVT_TIMER, [this](wxTimerEvent&){
-        if (!m_z_offset_slider) return;
-        sync_z_offset_to_hardware(m_z_offset_slider->GetValue() / 100.0);
-    }, m_z_offset_send_timer->GetId());
+    // The send timer is a member, bound once in the constructor.
     m_z_offset_slider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&){
         if (!m_z_offset_slider || !m_z_offset_text) return;
         m_z_offset_text->ChangeValue(wxString::Format("%.2f",
             m_z_offset_slider->GetValue() / 100.0));
-        if (m_z_offset_send_timer) m_z_offset_send_timer->StartOnce(600);
+        m_z_offset_moved           = true;
+        m_z_offset_move_generation = m_ui_generation;
+        m_z_offset_send_timer.StartOnce(600);
     });
     m_z_offset_text->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent&){
         if (!m_z_offset_slider || !m_z_offset_text) return;
@@ -1079,7 +1105,11 @@ void MakerbotDevicePanel::build_z_offset_section() {
         const int ticks = (int)std::lround(v * 100.0);
         m_z_offset_slider->SetValue(ticks);
         m_z_offset_text->ChangeValue(wxString::Format("%.2f", ticks / 100.0));
-        if (m_z_offset_send_timer) m_z_offset_send_timer->Stop();
+        m_z_offset_send_timer.Stop();
+        m_z_offset_moved = false;
+        // Without the printer's own value there is no base to change.
+        if (!m_z_offset_known)
+            return;
         sync_z_offset_to_hardware(ticks / 100.0);
     });
     m_z_offset_text->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& e){
@@ -1088,6 +1118,8 @@ void MakerbotDevicePanel::build_z_offset_section() {
                 m_z_offset_slider->GetValue() / 100.0));
         e.Skip();
     });
+    // Locked to the eye as well until the printer has reported its value.
+    set_z_offset_controls_enabled(false);
 }
 
 // -----------------------------------------------------------------------------------------
@@ -1359,14 +1391,6 @@ void MakerbotDevicePanel::on_zoom_changed(wxCommandEvent& event) {
 // -----------------------------------------------------------------------------------------
 // Z-Offset Synchronization Handlers
 // -----------------------------------------------------------------------------------------
-void MakerbotDevicePanel::on_z_offset_slider_changed(wxCommandEvent& event) {
-    if (!m_z_offset_slider || !m_z_offset_text) return;
-    double value = m_z_offset_slider->GetValue() / 100.0;
-
-    m_z_offset_text->ChangeValue(wxString::Format("%.2f", value));
-    sync_z_offset_to_hardware(value);
-}
-
 void MakerbotDevicePanel::sync_z_offset_to_hardware(double offset_mm) {
     if (m_category != MBDeviceCategory::Birdwing) {
         // set_z_adjusted_offset is confirmed only for Birdwing/Z18 (capture
@@ -1795,6 +1819,8 @@ void MakerbotDevicePanel::stop_telemetry_polling() {
 }
 
 void MakerbotDevicePanel::set_kaiten_session(std::shared_ptr<KaitenSession> session) {
+    if (session != m_kaiten_session)
+        m_z_offset_failures = 0; // a new session starts the waits for the Z offset afresh
     m_kaiten_session = std::move(session);
 }
 
@@ -1816,7 +1842,26 @@ void MakerbotDevicePanel::apply_z_offset_range(double max_mm) {
             m_z_offset_slider ? m_z_offset_slider->GetValue() / 100.0 : 0.0));
 }
 
-void MakerbotDevicePanel::apply_z_offset_value(double value_mm) {
+void MakerbotDevicePanel::on_z_offset_timer(wxTimerEvent&) {
+    // Send only a move the user made on this printer's slider since its value
+    // was loaded from the printer - never a start value.
+    if (!m_z_offset_slider || !m_z_offset_known || !m_z_offset_moved ||
+        m_z_offset_move_generation != m_ui_generation)
+        return;
+    m_z_offset_moved = false;
+    sync_z_offset_to_hardware(m_z_offset_slider->GetValue() / 100.0);
+}
+
+void MakerbotDevicePanel::apply_z_offset_value(double value_mm, bool read) {
+    // The end of a read: the next one waits from here, longer after failures.
+    m_z_offset_last_read = std::chrono::steady_clock::now();
+    m_z_offset_failures  = read ? 0 : m_z_offset_failures + 1;
+    m_z_offset_known = read;
+    m_z_offset_moved = false;
+    if (!read) {
+        set_z_offset_controls_enabled(false);
+        return;
+    }
     const int ticks = (int)std::lround(value_mm * 100.0);
     if (m_z_offset_slider) {
         int t = ticks;
@@ -1946,6 +1991,7 @@ void MakerbotDevicePanel::send_setting(const kaiten::Request& request) {
 }
 
 void MakerbotDevicePanel::set_z_offset_controls_enabled(bool enabled) {
+    enabled = enabled && m_z_offset_known; // no controls without the printer's value
     if (m_z_offset_slider) m_z_offset_slider->Enable(enabled);
     if (m_z_offset_text)   m_z_offset_text->Enable(enabled);
 }
@@ -1982,8 +2028,21 @@ void MakerbotDevicePanel::on_telemetry_tick(wxTimerEvent& event) {
     if (!dynamic_cast<MakerbotLink*>(host.get()))
         return; // should not happen due to the category check above
 
+    // A Z offset the printer did not report yet is asked for again while the
+    // printer is idle. The wait counts from the end of the last read and grows
+    // with each failure - 5 s, 30 s, then 60 s - so a printer that never
+    // answers does not stall the telemetry. The is_idle() check above keeps
+    // it to one read at a time.
+    bool reread_z = false;
+    if (m_category == MBDeviceCategory::Birdwing && m_capability_checked && !m_z_offset_known &&
+        m_z_offset_slider && m_process && !m_process->active) {
+        const std::chrono::seconds wait = m_z_offset_failures <= 1 ? std::chrono::seconds(5) :
+                                          m_z_offset_failures == 2 ? std::chrono::seconds(30) :
+                                                                     std::chrono::seconds(60);
+        reread_z = std::chrono::steady_clock::now() - m_z_offset_last_read >= wait;
+    }
     auto job = std::make_shared<KaitenTelemetryJob>(this, std::move(host), m_kaiten_session, m_capability_checked,
-                                                    m_category == MBDeviceCategory::Lava);
+                                                    m_category == MBDeviceCategory::Lava, reread_z);
     m_kaiten_worker->push(job);
 }
 
