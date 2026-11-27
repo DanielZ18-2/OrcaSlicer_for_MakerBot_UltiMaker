@@ -6648,8 +6648,10 @@ DynamicConfig GCode::timelapse_gcode_config(const Print &print, coordf_t print_z
 // For multi-material prints, this routine minimizes extruder switches by gathering extruder specific extrusion paths
 // and performing the extruder specific extrusions together.
 // Z-offset calibration: per-object Z shift. Tile index primarily from the last
-// digit in the object name (z_offset_tile_3 -> 2); if Orca provides no name,
-// from the object's position in print.objects() (= sequential print order).
+// number in the object name (z_offset_tile_3 -> 2); for a name without one (an
+// object renamed by hand), from the object's position in print.objects(), the
+// order of the object list, counted from the back: Plater creates the tiles
+// from the highest to the lowest.
 static int zoff_calib_name_index(const std::string &s)
 {
     int val = -1, cur = 0; bool in_num = false;
@@ -6666,7 +6668,7 @@ static int zoff_calib_tile_index(const Print &print, const PrintObject &po, cons
     if (idx < 0) {
         const auto &objs = print.objects();
         for (size_t i = 0; i < objs.size(); ++i)
-            if (objs[i] == &po) { idx = int(i); break; }
+            if (objs[i] == &po) { idx = int(objs.size() - 1 - i); break; }
     }
     return idx;
 }

@@ -19832,6 +19832,27 @@ static void zoff_append_glyph(indexed_triangle_set &out, char ch,
         default: break;
     }
 }
+// The flag shows the height in mm with two decimals, or three when it is
+// not on a 0.01 mm step (a fine first layer, limits typed by hand), so no
+// two patches carry the same text. Built from integers: the GUI runs under
+// the user's numeric locale, and a decimal comma has no glyph here.
+static std::string zoff_flag_text(double value)
+{
+    const long long m    = std::max(0LL, std::llround(value * 1000.0));
+    const int       frac = int(m % 1000);
+    std::string     s    = std::to_string(m / 1000) + ".";
+    s += char('0' + frac / 100);
+    s += char('0' + frac / 10 % 10);
+    if (frac % 10 != 0)
+        s += char('0' + frac % 10);
+    return s;
+}
+// A height for a UI text: in the user's number format, with the decimals of
+// its flag.
+static wxString zoff_height_label(double value)
+{
+    return wxString::FromDouble(value, std::llround(value * 1000.0) % 10 == 0 ? 2 : 3);
+}
 static TriangleMesh zoff_make_value_flag(double value, const BoundingBoxf3 &tile_bb, double tile)
 {
     indexed_triangle_set its;
@@ -19842,7 +19863,7 @@ static TriangleMesh zoff_make_value_flag(double value, const BoundingBoxf3 &tile
     const float dot = th * 1.4f;
     const float pad = gh * 0.40f;
     const float base_h = 0.4f, dh = 0.6f;
-    const std::string s = wxString::Format("%.2f", value).ToStdString();
+    const std::string s = zoff_flag_text(value);
     float tw = 0.f;
     for (char c : s) tw += (c == '.') ? (dot + gap) : (gw + gap);
     if (!s.empty()) tw -= gap;
@@ -19923,8 +19944,11 @@ void Plater::calib_z_offset(const Calib_Params& params)
     if (n > 1)
         run.step = (params.end - params.start) / double(n - 1);
 
+    // Created from the highest tile to the lowest: Orca prints the objects of
+    // a sequential print in the order of the object list, so the nearest
+    // tile, squeezed most, comes last and a jam costs only the nearer tiles.
     const double row_total = (n - 1) * pitch;
-    for (int k = 0; k < n; ++k) {
+    for (int k = n - 1; k >= 0; --k) {
         ModelObject *obj = model().add_object();
         obj->name = std::string("z_offset_tile_") + std::to_string(k + 1);
         TriangleMesh tilem_zoff = make_cube(tile, tile, tile_h);
@@ -19972,12 +19996,13 @@ void Plater::calib_z_offset(const Calib_Params& params)
 
     // Layout description (position-based, no marks on the tiles).
     get_notification_manager()->push_notification(
-        into_u8(_L("Z offset test:") + " " + wxString::FromDouble(run.start, 3) + " - "
-                + wxString::FromDouble(run.end, 3) + " mm, "
+        into_u8(_L("Z offset test:") + " " + zoff_height_label(run.start) + " - "
+                + zoff_height_label(run.end) + " mm, "
                 + wxString::Format(_L("%d tiles."), n) + " "
                 + _L("Tile 1 (first in the row) has the smallest nozzle-to-bed gap; the gap "
                      "grows toward the last tile. Pick the smoothest tile -- its position gives "
-                     "the offset.")));
+                     "the offset.") + " "
+                + _L("The tiles print from the highest to the lowest: tile 1, on the left, comes last.")));
 
     // set_calib_params MUST run after changed_objects (like calib_retraction):
     // set earlier it is reset by the reslice that changed_objects triggers, and

@@ -1165,6 +1165,24 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
     SetSizer(v_sizer);
 
+    // Defaults around the first layer height h1 of the process profile: the
+    // middle of the range prints at h1, i.e. with the printer's current Z
+    // offset. Every patch gets the volume of h1, so a patch at height h is
+    // squeezed h1 / h times. The spread is 0.06 mm, but never more than
+    // 0.3 * h1, so the nearest patch stays at >= 0.7 * h1 (at most 1.43
+    // times). The old fixed 0.08 mm squeezed a 0.20 mm first layer 2.5 times,
+    // and a Z18 with a good offset stopped at once with a filament jam.
+    double h1 = 0.2;
+    if (auto* preset_bundle = wxGetApp().preset_bundle)
+        if (const auto* opt = preset_bundle->prints.get_edited_preset().config.option<ConfigOptionFloat>("initial_layer_print_height"))
+            if (opt->value > 0.0)
+                h1 = opt->value;
+    const double spread  = std::min(0.06, 0.3 * h1);
+    auto         rounded = [](double v) { return std::round(v * 1000.0) / 1000.0; };
+    const double start_h = rounded(h1 - spread);
+    const double end_h   = rounded(h1 + spread);
+    const double step_h  = rounded(spread / 3.0);
+
     wxString start_height_str = _L("Start layer height: ");
     wxString end_height_str   = _L("End layer height: ");
     wxString height_step_str  = _L("Step") + ": ";
@@ -1180,7 +1198,7 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
 
     auto start_height_sizer = new wxBoxSizer(wxHORIZONTAL);
     auto start_height_text = new wxStaticText(this, wxID_ANY, start_height_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
-    m_tiStart = new TextInput(this, wxString::FromDouble(0.08), _L("mm"), "", wxDefaultPosition, ti_size);
+    m_tiStart = new TextInput(this, wxString::FromDouble(start_h), _L("mm"), "", wxDefaultPosition, ti_size);
     m_tiStart->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
     start_height_sizer->Add(start_height_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
     start_height_sizer->Add(m_tiStart        , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
@@ -1188,7 +1206,7 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
 
     auto end_height_sizer = new wxBoxSizer(wxHORIZONTAL);
     auto end_height_text = new wxStaticText(this, wxID_ANY, end_height_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
-    m_tiEnd = new TextInput(this, wxString::FromDouble(0.32), _L("mm"), "", wxDefaultPosition, ti_size);
+    m_tiEnd = new TextInput(this, wxString::FromDouble(end_h), _L("mm"), "", wxDefaultPosition, ti_size);
     m_tiEnd->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
     end_height_sizer->Add(end_height_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
     end_height_sizer->Add(m_tiEnd        , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
@@ -1196,7 +1214,7 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
 
     auto height_step_sizer = new wxBoxSizer(wxHORIZONTAL);
     auto height_step_text = new wxStaticText(this, wxID_ANY, height_step_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
-    m_tiStep = new TextInput(this, wxString::FromDouble(0.04), _L("mm"), "", wxDefaultPosition, ti_size);
+    m_tiStep = new TextInput(this, wxString::FromDouble(step_h), _L("mm"), "", wxDefaultPosition, ti_size);
     m_tiStep->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
     height_step_sizer->Add(height_step_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
     height_step_sizer->Add(m_tiStep        , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
@@ -1204,8 +1222,32 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
 
     settings_sizer->AddSpacer(FromDIP(5));
 
-    auto hint = new wxStaticText(this, wxID_ANY,
-        _L("Each patch is printed at a different commanded layer height and is labeled with a printed flag showing that height. Pick the patch with the cleanest first layer, then change the printer's Z offset by (patch height - first layer height)."));
+    // A Birdwing counts its Z offset the other way round - a larger value
+    // brings the nozzle closer - and in a calibration run the heights were
+    // read as changes to the offset. It gets its own hint; every other
+    // printer keeps the existing one.
+    bool birdwing = false;
+    if (auto* preset_bundle = wxGetApp().preset_bundle)
+        if (const ConfigOption* flavor = preset_bundle->printers.get_edited_preset().config.option("gcode_flavor"))
+            birdwing = static_cast<GCodeFlavor>(flavor->getInt()) == gcfMakerBotBirdwing;
+    // The Birdwing hint names h1 the way the flags print heights: two
+    // decimals, or three when it is not on a 0.01 mm step.
+    const wxString hint_text = !birdwing ?
+        _L("Each patch is printed at a different commanded layer height and is labeled with a printed flag showing that height. Pick the patch with the cleanest first layer, then change the printer's Z offset by (patch height - first layer height).") :
+        wxString::Format(_L("The heights are first-layer heights, not changes to the Z offset. A "
+                            "patch at %s mm, the first layer height of the process profile, prints "
+                            "with the printer's current Z offset; lower patches print closer to the "
+                            "bed, higher ones farther away. The default range is centered on that "
+                            "height. Do not change the Z offset before the test."),
+                         wxString::FromDouble(h1, std::llround(h1 * 1000.0) % 10 == 0 ? 2 : 3)) + "\n\n" +
+        _L("Each patch carries a flag with its height. Pick the patch with the cleanest first "
+           "layer. The patches print from the highest to the lowest, patch 1 on the left last. If "
+           "the printer stops with a filament jam, that patch is too close: cancel the print and "
+           "judge the patches finished before it. A jam already on the first patch has another "
+           "cause: cancel the print and find it before you repeat the test.") + " " +
+        _L("On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = "
+           "current Z offset - (patch height - first layer height).");
+    auto hint = new wxStaticText(this, wxID_ANY, hint_text);
     hint->Wrap(FromDIP(420));
     settings_sizer->Add(hint, 0, wxALL, FromDIP(5));
 
