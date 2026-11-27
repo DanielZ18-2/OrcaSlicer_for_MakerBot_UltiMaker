@@ -51,6 +51,8 @@ private:
     wxStaticText*       m_counter { nullptr };
     wxTimer             m_timer;
     int                 m_seconds_left { 120 };
+    // The success text is shown; the next tick of m_timer closes the dialog.
+    bool                m_closing { false };
     std::string         m_token;
 
     std::thread                          m_thread;

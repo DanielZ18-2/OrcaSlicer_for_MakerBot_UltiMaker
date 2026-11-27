@@ -79,7 +79,28 @@ BirdwingHandshakeDialog::BirdwingHandshakeDialog(wxWindow* parent,
     SetSizerAndFit(sizer);
 
     Bind(wxEVT_TIMER, &BirdwingHandshakeDialog::on_timer, this);
-    Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent& e) { stop_auth(); e.Skip(); });
+    // Once paired, the printer holds the pair already: leaving during the
+    // success text - Cancel, Escape or closing the window - keeps it and
+    // ends with wxID_OK, so the caller stores the token.
+    auto finish_paired = [this]() {
+        stop_auth();
+        m_closing = false;
+        EndModal(wxID_OK);
+    };
+    Bind(wxEVT_BUTTON, [this, finish_paired](wxCommandEvent& e) {
+        if (m_closing && IsModal())
+            finish_paired();
+        else
+            e.Skip();
+    }, wxID_CANCEL);
+    Bind(wxEVT_CLOSE_WINDOW, [this, finish_paired](wxCloseEvent& e) {
+        if (m_closing && IsModal()) {
+            finish_paired();
+            return;
+        }
+        stop_auth();
+        e.Skip();
+    });
 
     start_auth();
 }
@@ -126,6 +147,12 @@ void BirdwingHandshakeDialog::stop_auth()
 
 void BirdwingHandshakeDialog::on_timer(wxTimerEvent&)
 {
+    if (m_closing) {
+        m_closing = false;
+        if (IsModal())
+            EndModal(wxID_OK);
+        return;
+    }
     --m_seconds_left;
     m_counter->SetLabel(wxString::Format("%d", m_seconds_left));
 
@@ -152,14 +179,12 @@ void BirdwingHandshakeDialog::on_auth_result(bool success,
         // Close after a short delay WITHOUT blocking the GUI thread, so the
         // success message is actually painted. wxMilliSleep() here froze the
         // event loop and the message never rendered.
-        auto* close_timer = new wxTimer();
-        close_timer->Bind(wxEVT_TIMER, [this, close_timer](wxTimerEvent&) {
-            close_timer->Stop();
-            delete close_timer;
-            if (IsModal())
-                EndModal(wxID_OK);
-        });
-        close_timer->StartOnce(1500);
+        // The dialog's own timer does it: a timer created here deleted itself,
+        // and with it the handler that was still running, before it read the
+        // dialog. A member timer also dies with the dialog when the user
+        // closes it during these 1.5 s.
+        m_closing = true;
+        m_timer.StartOnce(1500);
     } else {
         m_status->SetLabel(wxString::FromUTF8(token_or_error));
         m_status->SetForegroundColour(wxColour(220, 60, 60));
