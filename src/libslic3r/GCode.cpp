@@ -3435,6 +3435,7 @@ static std::vector<int> get_imex_active_tools(const Print& print)
 // Forward declarations for the Z-offset calibration helpers (defined before process_layer).
 static int zoff_calib_tile_index(const Print &print, const PrintObject &po, const std::string &name);
 static double zoff_calib_shift(int tile_index, const Calib_Params &p, double nominal);
+static double zoff_calib_object_shift(const Print &print, const PrintObject &po, const std::string &name, double nominal);
 void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGeneratorCallback thumbnail_cb)
 {
     PROFILE_FUNC();
@@ -4766,11 +4767,9 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
                 // Z move and cannot be overridden by the nominal layer Z. Sequential
                 // (ByObject) only -- per-object Z is impossible in the shared by-layer path.
                 const double _zoff_calib_saved = m_config.z_offset.value;
-                if (print.calib_params().mode == CalibMode::Calib_Z_offset) {
-                    const int _zt = zoff_calib_tile_index(print, object, object.model_object()->name);
-                    m_config.z_offset.value += zoff_calib_shift(_zt, print.calib_params(),
-                                                                print.config().initial_layer_print_height.value);
-                }
+                if (print.calib_params().mode == CalibMode::Calib_Z_offset)
+                    m_config.z_offset.value += zoff_calib_object_shift(print, object, object.model_object()->name,
+                                                                       print.config().initial_layer_print_height.value);
                 this->process_layers(print, tool_ordering, collect_layers_to_print(object, print.config().belt_printer.value), *print_object_instance_sequential_active - object.instances().data(), file,
                                      prime_extruder);
                 m_config.z_offset.value = _zoff_calib_saved;   // restore after this object
@@ -6650,8 +6649,9 @@ DynamicConfig GCode::timelapse_gcode_config(const Print &print, coordf_t print_z
 // Z-offset calibration: per-object Z shift. Tile index primarily from the last
 // number in the object name (z_offset_tile_3 -> 2); for a name without one (an
 // object renamed by hand), from the object's position in print.objects(), the
-// order of the object list, counted from the back: Plater creates the tiles
-// from the highest to the lowest.
+// order of the object list, counted from the back over the objects without
+// the corner prefix: Plater creates the tiles from the highest to the lowest,
+// and the corner patches of the leveling check join that order.
 static int zoff_calib_name_index(const std::string &s)
 {
     int val = -1, cur = 0; bool in_num = false;
@@ -6666,9 +6666,15 @@ static int zoff_calib_tile_index(const Print &print, const PrintObject &po, cons
 {
     int idx = zoff_calib_name_index(name);
     if (idx < 0) {
-        const auto &objs = print.objects();
-        for (size_t i = 0; i < objs.size(); ++i)
-            if (objs[i] == &po) { idx = int(objs.size() - 1 - i); break; }
+        int pos = -1, rows = 0;
+        for (const PrintObject *o : print.objects()) {
+            if (o->model_object()->name.rfind(z_offset_corner_prefix, 0) == 0)
+                continue;
+            if (o == &po)
+                pos = rows;
+            ++rows;
+        }
+        idx = pos < 0 ? -1 : rows - 1 - pos;
     }
     return idx;
 }
@@ -6676,6 +6682,17 @@ static double zoff_calib_shift(int tile_index, const Calib_Params &p, double nom
 {
     if (tile_index < 0) return 0.0;
     return (p.start + tile_index * p.step) - nominal;
+}
+// The corner patches of the leveling check take their height from
+// z_offset_corner_height() (patch = last number in the name); every other
+// object is a tile of the middle row.
+static double zoff_calib_object_shift(const Print &print, const PrintObject &po, const std::string &name, double nominal)
+{
+    if (name.rfind(z_offset_corner_prefix, 0) == 0) {
+        const int patch = zoff_calib_name_index(name) + 1;
+        return (patch >= 1 && patch <= 3) ? z_offset_corner_height(print.calib_params(), patch) - nominal : 0.0;
+    }
+    return zoff_calib_shift(zoff_calib_tile_index(print, po, name), print.calib_params(), nominal);
 }
 
 LayerResult GCode::process_layer(

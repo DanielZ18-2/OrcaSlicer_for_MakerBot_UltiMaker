@@ -19853,7 +19853,10 @@ static wxString zoff_height_label(double value)
 {
     return wxString::FromDouble(value, std::llround(value * 1000.0) % 10 == 0 ? 2 : 3);
 }
-static TriangleMesh zoff_make_value_flag(double value, const BoundingBoxf3 &tile_bb, double tile)
+// marks > 0 adds a row of that many bars in front of the digits: the number
+// of a corner patch in its group, to be seen or felt. A short, thick bar in
+// a row of its own is not taken for the digit 1.
+static TriangleMesh zoff_make_value_flag(double value, const BoundingBoxf3 &tile_bb, double tile, int marks = 0)
 {
     indexed_triangle_set its;
     const float gh = float(tile * 0.25);
@@ -19867,22 +19870,169 @@ static TriangleMesh zoff_make_value_flag(double value, const BoundingBoxf3 &tile
     float tw = 0.f;
     for (char c : s) tw += (c == '.') ? (dot + gap) : (gw + gap);
     if (!s.empty()) tw -= gap;
-    const float flag_w = tw + 2.f * pad;
+    const float mark_len = gh * 0.60f;
+    const float mark_w   = th * 2.f;
+    const float mark_gap = std::max(gw, 2.0f);
+    const float mw       = marks > 0 ? float(marks) * mark_w + float(marks - 1) * mark_gap : 0.f;
+    const float ext      = marks > 0 ? mark_len + pad : 0.f;
+    const float flag_w = std::max(tw, mw) + 2.f * pad;
     const float flag_d = gh + 2.f * pad;
     const float cx    = float((tile_bb.min.x() + tile_bb.max.x()) / 2.0);
     const float front = float(tile_bb.min.y());
     const float overlap = std::max(1.0f, float(tile * 0.10));
     const float fx0 = cx - flag_w / 2.f;
     const float fy0 = front - flag_d + overlap;
-    zoff_append_box(its, fx0, fy0, 0.f, flag_w, flag_d, base_h);
+    zoff_append_box(its, fx0, fy0 - ext, 0.f, flag_w, flag_d + ext, base_h);
     float gx = cx - tw / 2.f;
     const float gy = fy0 + pad;
     for (char c : s) {
         if (c == '.') { zoff_append_box(its, gx, gy, base_h, dot, dot, dh); gx += dot + gap; }
         else          { zoff_append_glyph(its, c, gx, gy, base_h, gw, gh, th, dh); gx += gw + gap; }
     }
+    float mx = cx - mw / 2.f;
+    for (int i = 0; i < marks; ++i, mx += mark_w + mark_gap)
+        zoff_append_box(its, mx, fy0 - mark_len, base_h, mark_w, mark_len, dh);
     return TriangleMesh(its);
 }
+// The Z offset test as Plater lays it out on the current plate: the row of
+// tiles and, when asked for and when they fit, the corner groups of the
+// leveling check, in the order they are created and printed. The dialog
+// asks the same plan whether the corner groups fit.
+struct ZoffPatch
+{
+    std::string  name;
+    double       height;
+    TriangleMesh flag;
+    Vec2d        pos;
+};
+struct ZoffPlan
+{
+    int                    n       = 0; // tiles in the row; 0: the bed is too small for the test
+    double                 tile    = 0.0;
+    double                 tile_h  = 0.6;
+    Calib_Params           run;
+    std::vector<ZoffPatch> patches;
+    bool                   corners = false;
+};
+static ZoffPlan zoff_plan(Plater &plater, const Calib_Params &params)
+{
+    ZoffPlan plan;
+
+    // --- Dynamic tile geometry, sized to the selected printer's bed ---------
+    // The tiles are identical plain boxes; the per-tile test height is produced
+    // by the z_offset shift in GCode.cpp (per object, sequential), not by the
+    // geometry. Identification is by POSITION: tile 1 = first in the row =
+    // smallest nozzle-to-bed gap, growing to the last tile.
+    PartPlate   *plate        = plater.get_partplate_list().get_curr_plate();
+    const Vec2d  plate_size   = plate->get_size();
+    const Vec3d  plate_org = plate->get_origin();
+    const double bed_w = plate_size.x();
+    const double bed_d = plate_size.y();
+    // True printable center = plate origin (front-left corner) + half the printable
+    // size. More reliable than get_center_origin() (m_bounding_box center), which
+    // counts asymmetric margins and lands slightly off-center.
+    const double center_x = plate_org.x() + bed_w / 2.0;
+    const double center_y = plate_org.y() + bed_d / 2.0;
+
+    double clearance = 0.0;
+    if (const auto *cr = wxGetApp().preset_bundle->prints.get_edited_preset().config.option<ConfigOptionFloat>("extruder_clearance_radius"))
+        clearance = cr->value;
+
+    // Tile size scales with the bed, capped small (10..20 mm) so many tiles fit
+    // even on modest beds; the static reference used 20 mm and printed 7.
+    const double tile   = std::clamp(std::min(bed_w, bed_d) / 15.0, 10.0, 20.0);
+    const double tile_h = plan.tile_h;
+    // Center-to-center pitch: edge-to-edge >= extruder_clearance_radius (+2 mm
+    // margin) so Orca accepts sequential printing; at least tile+8 mm so the
+    // nozzle can travel between tiles even when clearance is 0.
+    const double pitch  = std::max(clearance + tile + 2.0, tile + 8.0);
+
+    // Prefer 7 tiles; reduce (down to 3) until a centered row plus edge margin fits.
+    const double margin = 5.0;   // keep the row clear of the bed edges
+    int n = 7;
+    while (n > 3 && (n - 1) * pitch + tile + 2.0 * margin > bed_w)
+        --n;
+    if ((n - 1) * pitch + tile + 2.0 * margin > bed_w)
+        return plan;
+    plan.n    = n;
+    plan.tile = tile;
+
+    // Recompute the step so the N tiles still span the full start..end range.
+    Calib_Params &run = plan.run;
+    run = params;
+    if (n > 1)
+        run.step = (params.end - params.start) / double(n - 1);
+
+    // Each patch is a plain tile plus its flag; GCode.cpp reads the test
+    // height back from the name. The middle row comes first, created from
+    // the highest tile to the lowest: Orca prints the objects of a
+    // sequential print in the order of the object list, so the nearest
+    // tile, squeezed most, comes last and a jam costs only the nearer ones.
+    const TriangleMesh      tilem_zoff = make_cube(tile, tile, tile_h);
+    std::vector<ZoffPatch> &patches    = plan.patches;
+    const double row_total = (n - 1) * pitch;
+    for (int k = n - 1; k >= 0; --k) {
+        const double nominal_k = params.start + double(k) * run.step;
+        patches.push_back({std::string("z_offset_tile_") + std::to_string(k + 1), nominal_k,
+                           zoff_make_value_flag(nominal_k, tilem_zoff.bounding_box(), tile),
+                           Vec2d(center_x - row_total / 2.0 + double(k) * pitch, center_y)});
+    }
+
+    // Leveling check: a group of three patches in each corner, numbered 1 to
+    // 3 from left to right like the row and by 1 to 3 bars on the flag. The
+    // groups keep 15 mm from the sides and the back of the printable area and
+    // 25 mm from the front, clear of the prime line of the MakerBot start
+    // code: it runs at Y 1 to 19.1 mm (Sketch, Replicator Original, 2 and 2X,
+    // Birdwing, Method); on the Sketch Large and Sketch Sprint (Y 24.1 and
+    // 34.1) it runs between the front groups, at X 83.8 to 136.2. The groups
+    // also keep the free gap of the row to the row and to each other. If they
+    // do not fit, only the row is printed.
+    if (params.z_offset_corners) {
+        const double side_margin = 15.0, back_margin = 15.0, front_margin = 25.0;
+        const double free_gap    = pitch - tile;
+        auto footprint = [tile](BoundingBoxf &box, const ZoffPatch &pt) {
+            const BoundingBoxf3 fb = pt.flag.bounding_box();
+            box.merge(Vec2d(pt.pos + Vec2d(std::min(0.0, fb.min.x()), std::min(0.0, fb.min.y()))));
+            box.merge(Vec2d(pt.pos + Vec2d(std::max(tile, fb.max.x()), std::max(tile, fb.max.y()))));
+        };
+        std::vector<ZoffPatch> group; // patch 1 at the origin
+        BoundingBoxf           group_box, row_box;
+        for (int i = 1; i <= 3; ++i) {
+            const double h = z_offset_corner_height(run, i);
+            group.push_back({std::string(), h, zoff_make_value_flag(h, tilem_zoff.bounding_box(), tile, i),
+                             Vec2d(double(i - 1) * pitch, 0.0)});
+            footprint(group_box, group.back());
+        }
+        for (const ZoffPatch &pt : patches)
+            footprint(row_box, pt);
+        const double x_left  = plate_org.x() + side_margin - group_box.min.x();
+        const double x_right = plate_org.x() + bed_w - side_margin - group_box.max.x();
+        const double y_front = plate_org.y() + front_margin - group_box.min.y();
+        const double y_back  = plate_org.y() + bed_d - back_margin - group_box.max.y();
+        if (x_right - x_left >= group_box.size().x() + free_gap
+            && y_front + group_box.max.y() + free_gap <= row_box.min.y()
+            && y_back + group_box.min.y() >= row_box.max.y() + free_gap) {
+            const char *const corner_names[] = {"front_left", "front_right", "back_left", "back_right"};
+            const Vec2d       corner_origins[] = {Vec2d(x_left, y_front), Vec2d(x_right, y_front),
+                                                  Vec2d(x_left, y_back), Vec2d(x_right, y_back)};
+            for (int c = 0; c < 4; ++c)
+                for (int i = 0; i < 3; ++i) {
+                    ZoffPatch pt = group[i];
+                    pt.name = std::string(z_offset_corner_prefix) + corner_names[c] + "_" + std::to_string(i + 1);
+                    pt.pos += corner_origins[c];
+                    patches.push_back(std::move(pt));
+                }
+            // The corner patches join the row's order, from the highest
+            // patch to the lowest; equal heights keep the row first.
+            std::stable_sort(patches.begin(), patches.end(), [](const ZoffPatch &a, const ZoffPatch &b) {
+                return std::llround(a.height * 1e6) > std::llround(b.height * 1e6);
+            });
+            plan.corners = true;
+        }
+    }
+    return plan;
+}
+
 } // namespace
 
 void Plater::calib_z_offset(const Calib_Params& params)
@@ -19896,41 +20046,8 @@ void Plater::calib_z_offset(const Calib_Params& params)
 
     auto print_config = &wxGetApp().preset_bundle->prints.get_edited_preset().config;
 
-    // --- Dynamic tile geometry, sized to the selected printer's bed ---------
-    // The tiles are identical plain boxes; the per-tile test height is produced
-    // by the z_offset shift in GCode.cpp (per object, sequential), not by the
-    // geometry. Identification is by POSITION: tile 1 = first in the row =
-    // smallest nozzle-to-bed gap, growing to the last tile.
-    PartPlate   *plate        = get_partplate_list().get_curr_plate();
-    const Vec2d  plate_size   = plate->get_size();
-    const Vec3d  plate_org = plate->get_origin();
-    const double bed_w = plate_size.x();
-    const double bed_d = plate_size.y();
-    // True printable center = plate origin (front-left corner) + half the printable
-    // size. More reliable than get_center_origin() (m_bounding_box center), which
-    // counts asymmetric margins and lands slightly off-center.
-    const double center_x = plate_org.x() + bed_w / 2.0;
-    const double center_y = plate_org.y() + bed_d / 2.0;
-
-    double clearance = 0.0;
-    if (const auto *cr = print_config->option<ConfigOptionFloat>("extruder_clearance_radius"))
-        clearance = cr->value;
-
-    // Tile size scales with the bed, capped small (10..20 mm) so many tiles fit
-    // even on modest beds; the static reference used 20 mm and printed 7.
-    const double tile   = std::clamp(std::min(bed_w, bed_d) / 15.0, 10.0, 20.0);
-    const double tile_h = 0.6;
-    // Center-to-center pitch: edge-to-edge >= extruder_clearance_radius (+2 mm
-    // margin) so Orca accepts sequential printing; at least tile+8 mm so the
-    // nozzle can travel between tiles even when clearance is 0.
-    const double pitch  = std::max(clearance + tile + 2.0, tile + 8.0);
-
-    // Prefer 7 tiles; reduce (down to 3) until a centered row plus edge margin fits.
-    const double margin = 5.0;   // keep the row clear of the bed edges
-    int n = 7;
-    while (n > 3 && (n - 1) * pitch + tile + 2.0 * margin > bed_w)
-        --n;
-    if ((n - 1) * pitch + tile + 2.0 * margin > bed_w) {
+    ZoffPlan plan = zoff_plan(*this, params);
+    if (plan.n == 0) {
         // The notification manager takes UTF-8. ToStdString() converts with
         // the C library's locale instead -- on Windows the ANSI code page --
         // and would garble a translation with umlauts.
@@ -19938,26 +20055,20 @@ void Plater::calib_z_offset(const Calib_Params& params)
             _u8L("Z offset calibration: the printer's bed is too small for this test."));
         return;
     }
+    if (params.z_offset_corners && !plan.corners)
+        get_notification_manager()->push_notification(
+            _u8L("Z offset calibration: the bed is too small for the corner patches; only the middle row is printed."));
+    const int           n   = plan.n;
+    const Calib_Params &run = plan.run;
 
-    // Recompute the step so the N tiles still span the full start..end range.
-    Calib_Params run = params;
-    if (n > 1)
-        run.step = (params.end - params.start) / double(n - 1);
-
-    // Created from the highest tile to the lowest: Orca prints the objects of
-    // a sequential print in the order of the object list, so the nearest
-    // tile, squeezed most, comes last and a jam costs only the nearer tiles.
-    const double row_total = (n - 1) * pitch;
-    for (int k = n - 1; k >= 0; --k) {
+    const TriangleMesh tilem_zoff = make_cube(plan.tile, plan.tile, plan.tile_h);
+    for (ZoffPatch &pt : plan.patches) {
         ModelObject *obj = model().add_object();
-        obj->name = std::string("z_offset_tile_") + std::to_string(k + 1);
-        TriangleMesh tilem_zoff = make_cube(tile, tile, tile_h);
+        obj->name = pt.name;
         obj->add_volume(tilem_zoff);
-        const double nominal_k = params.start + double(k) * run.step;
-        obj->add_volume(zoff_make_value_flag(nominal_k, tilem_zoff.bounding_box(), tile));
+        obj->add_volume(std::move(pt.flag));
         obj->add_instance();
-        const double x = center_x - row_total / 2.0 + double(k) * pitch;
-        obj->instances[0]->set_offset(Vec3d(x, center_y, 0.0));
+        obj->instances[0]->set_offset(Vec3d(pt.pos.x(), pt.pos.y(), 0.0));
         obj->ensure_on_bed();
     }
     if (model().objects.empty()) {
@@ -20003,11 +20114,24 @@ void Plater::calib_z_offset(const Calib_Params& params)
                      "grows toward the last tile. Pick the smoothest tile -- its position gives "
                      "the offset.") + " "
                 + _L("The tiles print from the highest to the lowest: tile 1, on the left, comes last.")));
+    if (plan.corners)
+        get_notification_manager()->push_notification(into_u8(wxString::Format(
+            _L("Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 "
+               "from left to right and by the bars on their flags. The highest patches print first."),
+            zoff_height_label(z_offset_corner_height(run, 1)), zoff_height_label(z_offset_corner_height(run, 2)),
+            zoff_height_label(z_offset_corner_height(run, 3)))));
 
     // set_calib_params MUST run after changed_objects (like calib_retraction):
     // set earlier it is reset by the reslice that changed_objects triggers, and
     // the GCode.cpp z-offset shift would then never see Calib_Z_offset.
     p->background_process.fff_print()->set_calib_params(run);
+}
+
+bool Plater::calib_z_offset_corners_fit(const Calib_Params& params)
+{
+    Calib_Params with_corners     = params;
+    with_corners.z_offset_corners = true;
+    return zoff_plan(*this, with_corners).corners;
 }
 
 void Plater::calib_retraction(const Calib_Params& params)

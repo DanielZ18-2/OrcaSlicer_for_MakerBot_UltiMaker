@@ -1230,6 +1230,23 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
     if (auto* preset_bundle = wxGetApp().preset_bundle)
         if (const ConfigOption* flavor = preset_bundle->printers.get_edited_preset().config.option("gcode_flavor"))
             birdwing = static_cast<GCodeFlavor>(flavor->getInt()) == gcfMakerBotBirdwing;
+    // Leveling check: three more patches in each corner of the bed. On by
+    // default for a Birdwing whose bed has room for them - not the Mini or
+    // Mini+ - and off for every other printer. Plater answers with the same
+    // plan it prints.
+    Calib_Params defaults;
+    defaults.start = start_h;
+    defaults.end   = end_h;
+    defaults.step  = step_h;
+    auto corners_sizer = new wxBoxSizer(wxHORIZONTAL);
+    m_cbCorners = new CheckBox(this);
+    m_cbCorners->SetValue(birdwing && m_plater && m_plater->calib_z_offset_corners_fit(defaults));
+    auto corners_text = new wxStaticText(this, wxID_ANY, _L("Check the bed leveling too (corner patches)"),
+                                         wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT);
+    corners_sizer->Add(m_cbCorners  , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    corners_sizer->Add(corners_text , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    settings_sizer->Add(corners_sizer, 0, wxLEFT, FromDIP(3));
+
     // The Birdwing hint names h1 the way the flags print heights: two
     // decimals, or three when it is not on a 0.01 mm step.
     const wxString hint_text = !birdwing ?
@@ -1247,7 +1264,13 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
            "cause: cancel the print and find it before you repeat the test.") + " " +
         _L("On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = "
            "current Z offset - (patch height - first layer height).");
-    auto hint = new wxStaticText(this, wxID_ANY, hint_text);
+    auto hint = new wxStaticText(this, wxID_ANY, hint_text + "\n\n" +
+        _L("With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 from "
+           "left to right and by 1 to 3 bars on the flag. Judge each corner on its own: tilt = height "
+           "of its best patch - height of the best patch in the middle row; a positive tilt means the bed is "
+           "closer to the nozzle there. If the tilt of a corner is at least the height step between its "
+           "patches, level the bed, repeat the test and only then change the Z offset. All patches, the "
+           "corner patches too, print from the highest to the lowest."));
     hint->Wrap(FromDIP(420));
     settings_sizer->Add(hint, 0, wxALL, FromDIP(5));
 
@@ -1286,6 +1309,7 @@ void Z_Offset_Test_Dlg::on_start(wxCommandEvent& event) {
         return;
     }
 
+    m_params.z_offset_corners = m_cbCorners->GetValue();
     m_params.mode = CalibMode::Calib_Z_offset;
     m_plater->calib_z_offset(m_params);
     EndModal(wxID_OK);

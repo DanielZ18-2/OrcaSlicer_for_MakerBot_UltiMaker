@@ -1,6 +1,7 @@
 #pragma once
 #include "Point.hpp"
 #include <math.h>
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -56,6 +57,8 @@ struct Calib_Params
     // Scale the calibration model to the nozzle diameter and set the layer height accordingly (temp tower / VFA).
     // When false the 0.4 mm / 0.2 mm reference model is printed as-is.
     bool nozzle_based_resize = true;
+    // Z offset test: also print three patches in each corner of the bed to check the leveling.
+    bool z_offset_corners = false;
 
     CalibMode mode;
 };
@@ -65,6 +68,20 @@ struct Calib_Params
 static constexpr int vfa_layers_per_block = 25;
 static constexpr double vfa_base_block_height = 5.0;
 static constexpr double vfa_base_nozzle_diameter = 0.4;
+
+// Z offset test with the leveling check: three patches in each corner of the
+// bed, named z_offset_corner_prefix + "<corner>_<patch>", patch 1 to 3 from
+// the lowest to the highest. They sit at the middle of the row's range and
+// two row steps below and above it, but never outside the range, so no
+// corner patch is squeezed more than the row. Plater prints the height on
+// the flag, GCode shifts the Z offset by it; both take it from here.
+static constexpr const char *z_offset_corner_prefix = "z_offset_corner_";
+inline double z_offset_corner_height(const Calib_Params &params, int patch)
+{
+    const double middle = 0.5 * (params.start + params.end);
+    const double step   = std::min(2.0 * params.step, 0.5 * (params.end - params.start));
+    return middle + double(patch - 2) * step;
+}
 
 enum FlowRatioCalibrationType {
     COMPLETE_CALIBRATION = 0,

@@ -146,6 +146,7 @@ protected:
     TextInput* m_tiStart;
     TextInput* m_tiEnd;
     TextInput* m_tiStep;
+    CheckBox*  m_cbCorners;
     Plater* m_plater;
 };
 
