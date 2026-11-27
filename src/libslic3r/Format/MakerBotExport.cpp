@@ -1571,7 +1571,10 @@ std::string set_gcode_aside(const std::string& gcode, const std::string& target)
     for (int i = 0; i < 1000; ++i) {
         const fs::path candidate = t.parent_path() / (i == 0 ? stem + ".gcode" : stem + "-" + std::to_string(i) + ".gcode");
         // rename() would replace an existing file: take the next free name.
-        if (fs::exists(candidate, ec) || ec)
+        // Only a name that is certainly free will do. exists(p, ec) sets ec
+        // to "no such file" for exactly that name, so ec cannot tell a free
+        // name from an error; the type of symlink_status() can.
+        if (fs::symlink_status(candidate, ec).type() != fs::file_not_found)
             continue;
         fs::rename(gcode, candidate, ec);
         if (!ec) {
