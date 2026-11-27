@@ -2,6 +2,9 @@
 #include "GUI_App.hpp"
 #include "ICloudServiceAgent.hpp"
 #include "format.hpp"
+
+#include <chrono>
+#include <boost/log/trivial.hpp>
 #include "I18N.hpp"
 
 #include "libslic3r/Config.hpp"
@@ -296,8 +299,30 @@ void change_opt_value(DynamicPrintConfig& config, const t_config_option_key& opt
 void show_error(wxWindow* parent, const wxString& message, bool has_code_excerpts)
 {
     wxGetApp().CallAfter([=] {
+        // MakerBot / UltiMaker Fork: a log line when the window comes and when
+        // it goes. Otherwise the log cannot tell whether the user saw an error
+        // at all (diagnosis only, no text the user sees).
+        // The whole first line is converted first: on Windows wxString is
+        // UTF-16, and cutting it before converting could split a surrogate
+        // pair, which into_u8() does not survive. Then cut at a UTF-8
+        // character boundary.
+        std::string first = into_u8(message.BeforeFirst('\n'));
+        if (!first.empty() && first.back() == '\r')
+            first.pop_back();
+        if (first.size() > 120) {
+            size_t n = 120;
+            while (n > 0 && (static_cast<unsigned char>(first[n]) & 0xC0) == 0x80)
+                --n;
+            first.resize(n);
+        }
+        BOOST_LOG_TRIVIAL(info) << "show_error: shown: " << first;
+        const auto shown_at = std::chrono::steady_clock::now();
         ErrorDialog msg(parent, message, has_code_excerpts);
         msg.ShowModal();
+        BOOST_LOG_TRIVIAL(info) << "show_error: closed after "
+                                << std::chrono::duration_cast<std::chrono::milliseconds>(
+                                       std::chrono::steady_clock::now() - shown_at).count()
+                                << " ms";
     });
 }
 
