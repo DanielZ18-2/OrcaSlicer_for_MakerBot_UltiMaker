@@ -23681,25 +23681,78 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
             const std::string _gcode = get_partplate_list().get_curr_plate()->get_tmp_gcode_path();
             const PrintConfig& _cfg  = get_partplate_list().get_current_fff_print().config();
             std::string _archive;
+            // The packers consume their input: they delete the G-code once it
+            // is in the archive. _gcode is the plate's own result, which Orca
+            // keeps using - "Export G-code" without slicing again copies from
+            // it, and failed after every upload. Pack a copy under the same
+            // file name, so archive and job keep the plate's name. The folder
+            // sits next to the plate's G-code, in the session's Metadata
+            // folder: the archive lay there before, the upload queue removes
+            // it after sending, Orca removes the session folder with all in
+            // it, and saving a project walks only Auxiliaries, not Metadata.
+            std::string _pack_source = _gcode;
+            fs::path    _pack_dir;
+            // A refused archive leaves the copy behind: remove the folder. A
+            // failure to do so is only worth a log line.
+            auto _remove_pack_dir = [&_pack_dir]() {
+                if (_pack_dir.empty())
+                    return;
+                boost::system::error_code _rm_ec;
+                fs::remove_all(_pack_dir, _rm_ec);
+                if (_rm_ec)
+                    BOOST_LOG_TRIVIAL(warning) << "MakerBot/UltiMaker upload: could not remove "
+                                               << _pack_dir.string() << ": " << _rm_ec.message();
+            };
+            if (_flavor == gcfMakerBotBirdwing || _flavor == gcfMakerBotLava || _flavor == gcfGriffin ||
+                _flavor == gcfCheetah) {
+                boost::system::error_code _ec;
+                _pack_dir = fs::path(_gcode).parent_path() / fs::unique_path("pack_%%%%-%%%%");
+                fs::create_directories(_pack_dir, _ec);
+                const fs::path _copy = _pack_dir / fs::path(_gcode).filename();
+                std::string    _copy_error;
+                bool           _ready = false;
+                boost::system::error_code _link_ec;
+                if (!_ec) {
+                    // A hard link costs no space: the packers only read their
+                    // input and delete it, which removes this name only. A plain
+                    // copy is the fallback, for a file system without links.
+                    fs::create_hard_link(_gcode, _copy, _link_ec);
+                    _ready = !_link_ec;
+                    if (!_ready)
+                        _ready = Slic3r::copy_file(_gcode, _copy.string(), _copy_error, false) == CopyFileResult::SUCCESS;
+                }
+                if (!_ready) {
+                    BOOST_LOG_TRIVIAL(error) << "MakerBot/UltiMaker upload: could not copy " << _gcode
+                                             << " for packing: "
+                                             << (_ec ? "folder: " + _ec.message() :
+                                                       "hard link: " + _link_ec.message() + ", copy: " + _copy_error);
+                    _remove_pack_dir();
+                    show_error(this, _L("Failed to build the native printer archive. Please slice again."), false);
+                    return;
+                }
+                _pack_source = _copy.string();
+            }
             if (_flavor == gcfMakerBotBirdwing || _flavor == gcfMakerBotLava) {
                 // pack_to_archive() throws with the reason when it refuses the
                 // print (arcs, a second tool on a one-extruder printer, an
                 // archive it cannot write). This runs on the GUI thread, where an
                 // escaping exception ends Orca: show the reason and stop instead.
                 try {
-                    _archive = MakerBotExport::pack_to_archive(_gcode, _cfg);
+                    _archive = MakerBotExport::pack_to_archive(_pack_source, _cfg);
                 } catch (const std::exception& e) {
+                    _remove_pack_dir();
                     show_error(this, from_u8(e.what()), false);
                     return;
                 }
             } else if (_flavor == gcfGriffin || _flavor == gcfCheetah)
-                _archive = UltimakerUFPExport::pack_to_archive(_gcode, _cfg);
+                _archive = UltimakerUFPExport::pack_to_archive(_pack_source, _cfg);
             if (!_archive.empty()) {
                 upload_job.upload_data.source_path = _archive;
                 BOOST_LOG_TRIVIAL(info) << "MakerBot/UltiMaker upload: packed native archive -> "
                                         << _archive;
             } else if (_flavor == gcfMakerBotBirdwing || _flavor == gcfMakerBotLava
                        || _flavor == gcfGriffin || _flavor == gcfCheetah) {
+                _remove_pack_dir();
                 show_error(this, _L("Failed to build the native printer archive. Please slice again."), false);
                 return;
             }
