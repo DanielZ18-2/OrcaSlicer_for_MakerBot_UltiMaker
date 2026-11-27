@@ -1234,20 +1234,29 @@ void MakerbotDevicePanel::build_hardware_controls_section() {
     // enabled once the printer reported its value.
     m_chk_sound     = new wxCheckBox(this, wxID_ANY, _L("Sound"));
     m_chk_slip      = new wxCheckBox(this, wxID_ANY, _L("Filament slip detection"));
-    m_chk_analytics = new wxCheckBox(this, wxID_ANY, _L("Send usage data to MakerBot"));
-    m_chk_reflector = new wxCheckBox(this, wxID_ANY, _L("Remote access through the MakerBot cloud"));
+    // MakerBot has switched off its cloud services for the Birdwing
+    // printers: usage data and the cloud relay stay for the Method family
+    // only. Without a box, apply_settings() leaves the values alone.
+    const bool cloud = m_category == MBDeviceCategory::Lava;
+    m_chk_analytics = cloud ? new wxCheckBox(this, wxID_ANY, _L("Send usage data to MakerBot")) : nullptr;
+    m_chk_reflector = cloud ? new wxCheckBox(this, wxID_ANY, _L("Remote access through the MakerBot cloud")) : nullptr;
     m_chk_slip->SetToolTip(_L("The printer pauses when the filament stops moving. "
         "Turn it off only for a material that triggers it by mistake."));
-    m_chk_reflector->SetToolTip(_L("Lets MakerBot's servers relay connections to this "
-        "printer from outside your network."));
+    if (m_chk_reflector)
+        m_chk_reflector->SetToolTip(_L("Lets MakerBot's servers relay connections to this "
+            "printer from outside your network."));
     for (wxCheckBox* box : {m_chk_sound, m_chk_slip, m_chk_analytics, m_chk_reflector}) {
+        if (!box)
+            continue;
         box->Enable(false);
         control_box->Add(box, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(5));
     }
     m_chk_sound->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::sound_request(e.IsChecked())); });
     m_chk_slip->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::filament_slip_request(e.IsChecked())); });
-    m_chk_analytics->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::analytics_request(e.IsChecked())); });
-    m_chk_reflector->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::reflector_request(e.IsChecked())); });
+    if (m_chk_analytics)
+        m_chk_analytics->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::analytics_request(e.IsChecked())); });
+    if (m_chk_reflector)
+        m_chk_reflector->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) { send_setting(kaiten::reflector_request(e.IsChecked())); });
 
     (m_col_right ? m_col_right : m_main_sizer)->Add(control_box, 0, wxEXPAND | wxALL, FromDIP(5));
 
