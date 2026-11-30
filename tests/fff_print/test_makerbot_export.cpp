@@ -23,6 +23,7 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace Slic3r;
@@ -405,7 +406,7 @@ TEST_CASE("A Z hop does not count as a layer in the Birdwing toolpath", "[MakerB
 
 // After a Z hop Orca keeps the nozzle at the lifted height over the whole
 // travel and lowers it only at the target (2.5.2, #16933: XY first, then Z).
-// The Birdwing toolpath carries no Z-only move outside the start and end
+// The Birdwing toolpath carries no Z-only move down outside the start and end
 // blocks, so the descent arrives with the restart that follows, in place.
 // The nozzle must not sink on the way, the layer must print at its height and
 // the hop must not add a layer.
@@ -467,6 +468,123 @@ TEST_CASE("A lifted travel comes down at its target in the Birdwing toolpath", "
     for (const Move &m : moves)
         if (m.a > 0 && m.tag != "Restart")
             CHECK_THAT(m.z, WithinAbs(0.2, 1e-6));
+}
+
+// Between the objects of a sequential print Orca lifts with Z-only moves and
+// travels after. The Birdwing toolpath lifts where the nozzle is: folded into
+// the travel, the lift became a ramp that left the part just printed at its
+// top height.
+TEST_CASE("A lift goes straight up before the travel in the Birdwing toolpath", "[MakerBotExport]")
+{
+    ScopedTemporaryDir dir;
+    const std::string gcode_path = (dir.path() / "lift.gcode").string();
+    {
+        boost::nowide::ofstream out(gcode_path);
+        out << ";TYPE:Custom\nG90\nM83\nG1 Z.2 F600\nG1 E2 F300\n"
+               ";LAYER_CHANGE\n;Z:0.2\n;TYPE:Outer wall\n"
+               "G1 X100 Y100 F3000\nG1 X110 Y100 E.5 F1200\n"
+               "G1 E-.5 F3000\n"
+               "G1 Z1.2 F180\nG1 Z1.6 F180\nG1 X40 Y40 Z1.6 F9000\n"
+               "G1 X42 Y40 Z.2 F9000\nG1 E.5 F1800\nG1 X52 Y40 E.5 F1200\n";
+    }
+    std::string error;
+    const std::string json = gcode_to_birdwing_jsontoolpath(gcode_path, BirdwingBuildVolume{}, 0.2, error);
+    REQUIRE(error.empty());
+    REQUIRE_FALSE(json.empty());
+
+    struct Move
+    {
+        std::string tag;
+        double      x, y, z;
+    };
+    std::vector<Move> moves;
+    for (const nlohmann::json &entry : nlohmann::json::parse(json)) {
+        const nlohmann::json &command = entry.at("command");
+        if (command.value("function", std::string()) != "move")
+            continue;
+        const nlohmann::json &p    = command.at("parameters");
+        const nlohmann::json &tags = command.at("tags");
+        moves.push_back({tags.empty() ? std::string() : tags.front().get<std::string>(), p.at("x").get<double>(),
+                         p.at("y").get<double>(), p.at("z").get<double>()});
+    }
+    const auto retract = std::find_if(moves.begin(), moves.end(), [](const Move &m) { return m.tag == "Retract"; });
+    REQUIRE(retract != moves.end());
+    REQUIRE(moves.end() - retract > 3);
+    // Up in two steps where the extrusion ended, then across at the top.
+    const double up[] = {1.2, 1.6};
+    for (int i = 0; i < 2; ++i) {
+        const Move &m = *(retract + 1 + i);
+        CHECK(m.tag == "Travel Move");
+        CHECK_THAT(m.x, WithinAbs(retract->x, 1e-6));
+        CHECK_THAT(m.y, WithinAbs(retract->y, 1e-6));
+        CHECK_THAT(m.z, WithinAbs(up[i], 1e-6));
+    }
+    const Move &across = *(retract + 3);
+    CHECK(across.tag == "Travel Move");
+    CHECK_THAT(across.x, WithinAbs(retract->x - 70., 1e-6));
+    CHECK_THAT(across.y, WithinAbs(retract->y - 60., 1e-6));
+    CHECK_THAT(across.z, WithinAbs(1.6, 1e-6));
+}
+
+// Orca writes a lift with travel_speed_z, and without it with the travel
+// speed: 250 or 400 mm/s in the Method profiles. On its own in the toolpath
+// a Z move runs at most at the Z limit of the machine, machine_max_speed_z in
+// the settings block, and at 3 mm/s, the lowest Z limit of the MakerBot
+// printers, when the G-code carries none. That holds in the start code too:
+// its "G1 Z.2 F600" (10 mm/s) runs at 3 mm/s on a Z18 and at 10 mm/s on a
+// Method.
+TEST_CASE("A lift runs at most at the Z limit in the Birdwing toolpath", "[MakerBotExport]")
+{
+    const auto [settings, limit] = GENERATE(table<std::string, double>({
+        {"; machine_max_speed_z = 3,3\n", 3.},   // Replicator Z18
+        {"; machine_max_speed_z = 10,10\n", 10.}, // Method
+        {"", 3.},
+    }));
+    DYNAMIC_SECTION("Z limit " << limit << " mm/s" << (settings.empty() ? ", none in the G-code" : "")) {
+        ScopedTemporaryDir dir;
+        const std::string  gcode_path = (dir.path() / "lift.gcode").string();
+        {
+            boost::nowide::ofstream out(gcode_path);
+            out << ";TYPE:Custom\nG90\nM83\nG1 Z.2 F600\nG1 E2 F300\n"
+                   ";LAYER_CHANGE\n;Z:0.2\n;TYPE:Outer wall\n"
+                   "G1 X100 Y100 F3000\nG1 X110 Y100 E.5 F1200\n"
+                   "G1 E-.5 F3000\n"
+                   "G1 Z1.2 F15000\nG1 Z1.6 F60\nG1 X40 Y40 F15000\n"
+                   "G1 X42 Y40 Z.2 F9000\nG1 E.5 F1800\nG1 X52 Y40 E.5 F1200\n"
+                << settings;
+        }
+        std::string       error;
+        const std::string json = gcode_to_birdwing_jsontoolpath(gcode_path, BirdwingBuildVolume{}, 0.2, error);
+        REQUIRE(error.empty());
+
+        // Height and feedrate of the Z move of the start code, the first move,
+        // and of the moves up after the retraction.
+        std::vector<std::pair<double, double>> start, lifts;
+        bool                                   retracted = false;
+        for (const nlohmann::json &entry : nlohmann::json::parse(json)) {
+            const nlohmann::json &command = entry.at("command");
+            if (command.value("function", std::string()) != "move")
+                continue;
+            const nlohmann::json &tags = command.at("tags");
+            const std::string     tag  = tags.empty() ? std::string() : tags.front().get<std::string>();
+            const std::pair<double, double> move(command.at("parameters").at("z").get<double>(),
+                                                 command.at("parameters").at("feedrate").get<double>());
+            if (tag == "Retract")
+                retracted = true;
+            else if (!retracted && tag == "Travel Move" && start.empty())
+                start.push_back(move);
+            else if (retracted && tag == "Travel Move" && lifts.size() < 2)
+                lifts.push_back(move);
+        }
+        REQUIRE(start.size() == 1);
+        CHECK_THAT(start[0].first, WithinAbs(0.2, 1e-6));
+        CHECK_THAT(start[0].second, WithinAbs(std::min(10., limit), 1e-9)); // F600, F180 on the Z18
+        REQUIRE(lifts.size() == 2);
+        CHECK_THAT(lifts[0].first, WithinAbs(1.2, 1e-6));
+        CHECK_THAT(lifts[0].second, WithinAbs(limit, 1e-9)); // F15000 = 250 mm/s
+        CHECK_THAT(lifts[1].first, WithinAbs(1.6, 1e-6));
+        CHECK_THAT(lifts[1].second, WithinAbs(1., 1e-9));    // F60 = 1 mm/s, below the limit
+    }
 }
 
 // A printer with one extruder cannot change to a second one. The export

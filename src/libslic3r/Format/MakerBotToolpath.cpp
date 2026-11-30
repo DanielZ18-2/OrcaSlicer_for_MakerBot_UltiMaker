@@ -256,6 +256,7 @@ std::string gcode_to_birdwing_jsontoolpath(
     std::vector<double> cfg_nozzle_temp_first;   // nozzle_temperature_initial_layer
     std::vector<double> cfg_idle_temp;           // idle_temperature, coInts per extruder
     double              cfg_standby_delta = -5.0;
+    double              cfg_max_speed_z   = 0.0; // machine_max_speed_z = 10,10 (mm/s)
 
     auto parse_num_list = [](const std::string& s) {
         std::vector<double> out;
@@ -307,6 +308,11 @@ std::string gcode_to_birdwing_jsontoolpath(
                         cfg_idle_temp = parse_num_list(cval);
                     else if (ckey == "standby_temperature_delta")
                         cfg_standby_delta = std::atof(cval.c_str());
+                    else if (ckey == "machine_max_speed_z") {
+                        const std::vector<double> limits = parse_num_list(cval);
+                        if (!limits.empty())
+                            cfg_max_speed_z = limits.front();
+                    }
                 }
             }
             if (body.size() >= 2 && (body[0] == 'T' || body[0] == 't') &&
@@ -318,6 +324,12 @@ std::string gcode_to_birdwing_jsontoolpath(
         }
     }
     g_dual_axes = dual_job;
+
+    // A Z move of its own runs at most at the Z limit of the machine: Orca
+    // writes it with travel_speed_z, and without that with the travel speed.
+    // A G-code without the limit gets 3 mm/s, the lowest of the MakerBot
+    // printers (Replicator Z18).
+    const double max_speed_z = cfg_max_speed_z > 0.0 ? cfg_max_speed_z : 3.0;
 
     // A tool index beyond 1 would silently lose all its extrusion:
     // make_move_params() puts 0.0 on both axes for an unknown tool, so the
@@ -664,6 +676,7 @@ std::string gcode_to_birdwing_jsontoolpath(
             // the distance calculation for the a-value computation below is correct.
             const double prev_x = cur_x;
             const double prev_y = cur_y;
+            const double prev_z = cur_z;
 
             // ALWAYS update Z (even before in_print_area!). The layer change
             // is not decided here but at the first move that extrudes on the
@@ -795,11 +808,18 @@ std::string gcode_to_birdwing_jsontoolpath(
             }
 
             // -- Z-only move (no XY, no E) -> travel move -----------------
+            // A lift goes straight up where the G-code has it. Dropped, it
+            // moved into the next travel, which then rose from the top of the
+            // part just printed over its whole length: between the objects of
+            // a sequential print the nozzle left each one at its top height
+            // and crossed the ones printed before with hundredths of a
+            // millimetre to spare. A move down still goes with the move that
+            // follows, as before.
             if (!has_xy && !has_e) {
-                if (in_custom_block) {
+                if (in_custom_block || (has_z && nz > prev_z + 1e-6)) {
                     commands.push_back(make_command("move",
                         move_params(cur_x - x_offset, cur_y - y_offset, nz,
-                                    0.0, cur_feedrate, active_tool),
+                                    0.0, std::min(cur_feedrate, max_speed_z), active_tool),
                         {"Travel Move"}));
                 }
                 continue;
