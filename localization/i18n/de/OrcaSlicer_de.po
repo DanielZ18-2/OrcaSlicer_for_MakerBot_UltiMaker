@@ -10633,8 +10633,8 @@ msgid "The tiles print from the highest to the lowest: tile 1, on the left, come
 msgstr "Die Felder werden vom höchsten zum niedrigsten gedruckt: Feld 1 ganz links kommt zuletzt."
 
 #, c-format, boost-format
-msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 from left to right and by the bars on their flags. The highest patches print first."
-msgstr "Nivellierungsprüfung: drei Felder in jeder Ecke des Druckbetts, %s / %s / %s mm, von links nach rechts nummeriert 1 bis 3 und an den Strichen auf ihren Fähnchen zu erkennen. Die höchsten Felder werden zuerst gedruckt."
+msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 by the bars on their flags. The corners print after the middle row, each from its highest patch to its lowest."
+msgstr "Nivellierungsprüfung: drei Felder in jeder Ecke des Druckbetts, %s / %s / %s mm, mit den Strichen auf ihren Fähnchen nummeriert 1 bis 3. Die Ecken werden nach der Mittelreihe gedruckt, jede vom höchsten zum niedrigsten Feld."
 
 msgid "VFA test"
 msgstr "VFA-Test"
@@ -24859,25 +24859,30 @@ msgstr "Jedes Feld wird mit einer anderen vorgegebenen Schichthöhe gedruckt und
 msgid "The heights are first-layer heights, not changes to the Z offset. A patch at %s mm, the first layer height of the process profile, prints with the printer's current Z offset; lower patches print closer to the bed, higher ones farther away. The default range is centered on that height. Do not change the Z offset before the test."
 msgstr "Die Höhen sind Höhen der ersten Schicht, keine Änderungen des Z-Offsets. Ein Feld mit %s mm, der Höhe der ersten Schicht im Prozessprofil, druckt mit dem aktuellen Z-Offset des Druckers; niedrigere Felder drucken näher am Druckbett, höhere weiter entfernt. Der vorgegebene Bereich liegt mittig um diese Höhe. Ändern Sie den Z-Offset vor dem Test nicht."
 
-msgid "Each patch carries a flag with its height. Pick the patch with the cleanest first layer. The patches print from the highest to the lowest, patch 1 on the left last. If the printer stops with a filament jam, that patch is too close: cancel the print and judge the patches finished before it. A jam already on the first patch has another cause: cancel the print and find it before you repeat the test."
-msgstr "Jedes Feld trägt ein Fähnchen mit seiner Höhe. Wählen Sie das Feld mit der saubersten ersten Schicht. Die Felder werden vom höchsten zum niedrigsten gedruckt, Feld 1 ganz links zuletzt. Hält der Drucker mit einem Filamentstau an, ist dieses Feld zu nah: Brechen Sie den Druck ab und bewerten Sie die zuvor fertigen Felder. Ein Stau schon auf dem ersten Feld hat eine andere Ursache: Brechen Sie den Druck ab und suchen Sie sie, bevor Sie den Test wiederholen."
+msgid "Each patch carries a flag with its height. Pick the patch with the cleanest first layer. The middle row prints from the highest patch to the lowest, patch 1 on the left last. If the printer stops with a filament jam, that patch is too close: cancel the print and judge the patches finished before it. A jam already on the first patch has another cause: cancel the print and find it before you repeat the test."
+msgstr "Jedes Feld trägt ein Fähnchen mit seiner Höhe. Wählen Sie das Feld mit der saubersten ersten Schicht. Die Mittelreihe wird vom höchsten zum niedrigsten Feld gedruckt, Feld 1 ganz links zuletzt. Hält der Drucker mit einem Filamentstau an, ist dieses Feld zu nah: Brechen Sie den Druck ab und bewerten Sie die zuvor fertigen Felder. Ein Stau schon auf dem ersten Feld hat eine andere Ursache: Brechen Sie den Druck ab und suchen Sie sie, bevor Sie den Test wiederholen."
 
 msgid "On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = current Z offset - (patch height - first layer height)."
 msgstr "Bei einem MakerBot bringt ein größerer Z-Offset die Düse näher ans Druckbett: neuer Z-Offset = aktueller Z-Offset - (Feldhöhe - Höhe der ersten Schicht)."
 
-msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 from left to right and by 1 to 3 bars on the flag. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. All patches, the corner patches too, print from the highest to the lowest."
-msgstr "Mit den Eckfeldern bekommt jede Ecke des Druckbetts drei weitere Felder, von links nach rechts nummeriert 1 bis 3 und an 1 bis 3 Strichen auf dem Fähnchen zu erkennen. Bewerten Sie jede Ecke für sich: Neigung = Höhe ihres besten Felds - Höhe des besten Felds der Mittelreihe; eine positive Neigung heißt, dass das Druckbett dort näher an der Düse liegt. Ist die Neigung einer Ecke mindestens so groß wie der Höhenschritt zwischen ihren Feldern, nivellieren Sie das Druckbett, wiederholen Sie den Test und ändern Sie erst dann den Z-Offset. Alle Felder, auch die Eckfelder, werden vom höchsten zum niedrigsten gedruckt."
+msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by 1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. The corners print after the middle row, each from its highest patch to its lowest; a filament jam in a corner leaves the middle row valid."
+msgstr "Mit den Eckfeldern bekommt jede Ecke des Druckbetts drei weitere Felder, mit 1 bis 3 Strichen auf dem Fähnchen nummeriert, 1 ist das niedrigste. Bewerten Sie jede Ecke für sich: Neigung = Höhe ihres besten Felds - Höhe des besten Felds der Mittelreihe; eine positive Neigung heißt, dass das Druckbett dort näher an der Düse liegt. Ist die Neigung einer Ecke mindestens so groß wie der Höhenschritt zwischen ihren Feldern, nivellieren Sie das Druckbett, wiederholen Sie den Test und ändern Sie erst dann den Z-Offset. Die Ecken werden nach der Mittelreihe gedruckt, jede vom höchsten zum niedrigsten Feld; ein Filamentstau in einer Ecke lässt die Mittelreihe gültig."
 
+#, c-format, boost-format
 msgid ""
 "Please input valid values:\n"
-"start >= 0.02\n"
+"start >= %s mm\n"
 "step > 0\n"
-"end > start + step"
+"end > start + step\n"
+"\n"
+"The start may not lie below 0.6 times the first layer height of the process profile: a patch closer to the bed is squeezed more than 1.67 times and can stop the printer with a filament jam."
 msgstr ""
 "Bitte geben Sie gültige Werte ein:\n"
-"Start >= 0.02\n"
+"Start >= %s mm\n"
 "Schritt > 0\n"
-"Ende > Start + Schritt"
+"Ende > Start + Schritt\n"
+"\n"
+"Der Start darf nicht unter dem 0,6-Fachen der Höhe der ersten Schicht im Prozessprofil liegen: Ein Feld näher am Druckbett wird mehr als 1,67-fach zusammengedrückt und kann den Drucker mit einem Filamentstau anhalten."
 
 msgid "Ringing Tower"
 msgstr "Ringing Turm"
@@ -38860,6 +38865,16 @@ msgstr ""
 "Vorsicht: Der Z-Offset kann nur bei eingeschaltetem und verbundenem Drucker sowie außerhalb eines laufenden Drucks angepasst werden.\n"
 "Falsche Werte (zu geringer Abstand zwischen Düse und Druckbett) können den Drucker beschädigen!"
 
+#, c-format, boost-format
+msgid "Not a valid Z offset: enter a number from %s to %s mm, with a point or a comma."
+msgstr "Kein gültiger Z-Offset: Geben Sie eine Zahl von %s bis %s mm ein, mit Punkt oder Komma."
+
+msgid "Not sent yet: press Enter to send the value to the printer."
+msgstr "Noch nicht gesendet: Drücken Sie Enter, um den Wert an den Drucker zu senden."
+
+msgid "Not sent: the printer has not reported its Z offset yet."
+msgstr "Nicht gesendet: Der Drucker hat seinen Z-Offset noch nicht gemeldet."
+
 msgid "Printer Status & Hardware"
 msgstr "Druckerstatus & Hardware"
 
@@ -38966,6 +38981,13 @@ msgstr "MakerBot-Sketch-Drucker erhalten Druckaufträge über die MakerBot-Cloud
 
 msgid "Orca cannot send prints to this printer over the network yet. Export the .makerbot file and copy it to a USB stick for the printer."
 msgstr "Orca kann an diesen Drucker noch nicht über das Netzwerk senden. Exportieren Sie die .makerbot-Datei und kopieren Sie sie für den Drucker auf einen USB-Stick."
+
+msgid "The printer did not confirm the value. Its Z offset is read again."
+msgstr "Der Drucker hat den Wert nicht bestätigt. Sein Z-Offset wird erneut gelesen."
+
+#, c-format, boost-format
+msgid "The printer took %s mm."
+msgstr "Der Drucker hat %s mm übernommen."
 
 msgid ""
 "No sliced file found for this printer yet.\n"
@@ -39715,6 +39737,27 @@ msgid ""
 msgstr ""
 "Verwerfungen vermeiden\n"
 "Wussten Sie, dass beim Drucken von Materialien, die zu Verwerfungen neigen, wie z.B. ABS, durch eine entsprechende Erhöhung der Heizbetttemperatur die Wahrscheinlichkeit von Verwerfungen verringert werden kann?"
+
+#, c-format, boost-format
+#~ msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 from left to right and by the bars on their flags. The highest patches print first."
+#~ msgstr "Nivellierungsprüfung: drei Felder in jeder Ecke des Druckbetts, %s / %s / %s mm, von links nach rechts nummeriert 1 bis 3 und an den Strichen auf ihren Fähnchen zu erkennen. Die höchsten Felder werden zuerst gedruckt."
+
+#~ msgid "Each patch carries a flag with its height. Pick the patch with the cleanest first layer. The patches print from the highest to the lowest, patch 1 on the left last. If the printer stops with a filament jam, that patch is too close: cancel the print and judge the patches finished before it. A jam already on the first patch has another cause: cancel the print and find it before you repeat the test."
+#~ msgstr "Jedes Feld trägt ein Fähnchen mit seiner Höhe. Wählen Sie das Feld mit der saubersten ersten Schicht. Die Felder werden vom höchsten zum niedrigsten gedruckt, Feld 1 ganz links zuletzt. Hält der Drucker mit einem Filamentstau an, ist dieses Feld zu nah: Brechen Sie den Druck ab und bewerten Sie die zuvor fertigen Felder. Ein Stau schon auf dem ersten Feld hat eine andere Ursache: Brechen Sie den Druck ab und suchen Sie sie, bevor Sie den Test wiederholen."
+
+#~ msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 from left to right and by 1 to 3 bars on the flag. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. All patches, the corner patches too, print from the highest to the lowest."
+#~ msgstr "Mit den Eckfeldern bekommt jede Ecke des Druckbetts drei weitere Felder, von links nach rechts nummeriert 1 bis 3 und an 1 bis 3 Strichen auf dem Fähnchen zu erkennen. Bewerten Sie jede Ecke für sich: Neigung = Höhe ihres besten Felds - Höhe des besten Felds der Mittelreihe; eine positive Neigung heißt, dass das Druckbett dort näher an der Düse liegt. Ist die Neigung einer Ecke mindestens so groß wie der Höhenschritt zwischen ihren Feldern, nivellieren Sie das Druckbett, wiederholen Sie den Test und ändern Sie erst dann den Z-Offset. Alle Felder, auch die Eckfelder, werden vom höchsten zum niedrigsten gedruckt."
+
+#~ msgid ""
+#~ "Please input valid values:\n"
+#~ "start >= 0.02\n"
+#~ "step > 0\n"
+#~ "end > start + step"
+#~ msgstr ""
+#~ "Bitte geben Sie gültige Werte ein:\n"
+#~ "Start >= 0.02\n"
+#~ "Schritt > 0\n"
+#~ "Ende > Start + Schritt"
 
 #~ msgid "The printer did not answer in time."
 #~ msgstr "Der Drucker hat nicht rechtzeitig geantwortet."

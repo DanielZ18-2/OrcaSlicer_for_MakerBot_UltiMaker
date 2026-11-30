@@ -10783,7 +10783,7 @@ msgid "The tiles print from the highest to the lowest: tile 1, on the left, come
 msgstr ""
 
 #, c-format, boost-format
-msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 from left to right and by the bars on their flags. The highest patches print first."
+msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 by the bars on their flags. The corners print after the middle row, each from its highest patch to its lowest."
 msgstr ""
 
 msgid "VFA test"
@@ -25250,20 +25250,23 @@ msgstr "Cada zona s'imprimeix a una alçada de capa imposada diferent i porta un
 msgid "The heights are first-layer heights, not changes to the Z offset. A patch at %s mm, the first layer height of the process profile, prints with the printer's current Z offset; lower patches print closer to the bed, higher ones farther away. The default range is centered on that height. Do not change the Z offset before the test."
 msgstr ""
 
-msgid "Each patch carries a flag with its height. Pick the patch with the cleanest first layer. The patches print from the highest to the lowest, patch 1 on the left last. If the printer stops with a filament jam, that patch is too close: cancel the print and judge the patches finished before it. A jam already on the first patch has another cause: cancel the print and find it before you repeat the test."
+msgid "Each patch carries a flag with its height. Pick the patch with the cleanest first layer. The middle row prints from the highest patch to the lowest, patch 1 on the left last. If the printer stops with a filament jam, that patch is too close: cancel the print and judge the patches finished before it. A jam already on the first patch has another cause: cancel the print and find it before you repeat the test."
 msgstr ""
 
 msgid "On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = current Z offset - (patch height - first layer height)."
 msgstr ""
 
-msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 from left to right and by 1 to 3 bars on the flag. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. All patches, the corner patches too, print from the highest to the lowest."
+msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by 1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. The corners print after the middle row, each from its highest patch to its lowest; a filament jam in a corner leaves the middle row valid."
 msgstr ""
 
+#, c-format, boost-format
 msgid ""
 "Please input valid values:\n"
-"start >= 0.02\n"
+"start >= %s mm\n"
 "step > 0\n"
-"end > start + step"
+"end > start + step\n"
+"\n"
+"The start may not lie below 0.6 times the first layer height of the process profile: a patch closer to the bed is squeezed more than 1.67 times and can stop the printer with a filament jam."
 msgstr ""
 
 msgid "Ringing Tower"
@@ -39396,6 +39399,16 @@ msgstr ""
 "Precaució: el desplaçament Z només es pot ajustar amb la impressora encesa i connectada, i no durant una impressió.\n"
 "Els valors incorrectes (una distància massa petita entre el broquet i la base d'impressió) poden malmetre la impressora."
 
+#, c-format, boost-format
+msgid "Not a valid Z offset: enter a number from %s to %s mm, with a point or a comma."
+msgstr ""
+
+msgid "Not sent yet: press Enter to send the value to the printer."
+msgstr ""
+
+msgid "Not sent: the printer has not reported its Z offset yet."
+msgstr ""
+
 msgid "Printer Status & Hardware"
 msgstr "Estat i maquinari de la impressora"
 
@@ -39501,6 +39514,13 @@ msgid "MakerBot Sketch printers take prints from MakerBot's cloud or from a USB 
 msgstr ""
 
 msgid "Orca cannot send prints to this printer over the network yet. Export the .makerbot file and copy it to a USB stick for the printer."
+msgstr ""
+
+msgid "The printer did not confirm the value. Its Z offset is read again."
+msgstr ""
+
+#, c-format, boost-format
+msgid "The printer took %s mm."
 msgstr ""
 
 msgid ""
