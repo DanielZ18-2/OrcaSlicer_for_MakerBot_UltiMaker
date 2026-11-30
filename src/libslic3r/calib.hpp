@@ -14,6 +14,7 @@
 #include "PrintConfig.hpp"
 #include "BoundingBox.hpp"
 #include "CustomGCode.hpp"
+#include "TriangleMesh.hpp"
 
 namespace Slic3r {
 
@@ -82,6 +83,34 @@ inline double z_offset_corner_height(const Calib_Params &params, int patch)
     const double step   = std::min(2.0 * params.step, 0.5 * (params.end - params.start));
     return middle + double(patch - 2) * step;
 }
+
+// The tiles of the Z offset test are this high: three layers of 0.2 mm.
+static constexpr double z_offset_tile_height = 0.6;
+
+// The Z offset test as it is laid out on a bed: a row of tiles, each with a
+// flag that shows its height, and, when asked for and when they fit, the
+// groups of the leveling check in the corners. The patches come in the order
+// they are created and printed: a sequential print takes the objects in the
+// order of the object list.
+struct ZOffsetPatch
+{
+    std::string  name;   // GCode reads the height of the patch back from it
+    double       height; // first layer height of the patch
+    TriangleMesh flag;   // around a tile with its front left corner at 0, 0
+    Vec2d        pos;    // front left corner of the tile on the bed
+};
+struct ZOffsetPlan
+{
+    int                       n       = 0; // tiles in the row; 0: the bed is too small for the test
+    double                    tile    = 0.0;
+    double                    tile_h  = z_offset_tile_height;
+    Calib_Params              run;         // params with the step spread over the row
+    std::vector<ZOffsetPatch> patches;
+    bool                      corners = false;
+};
+// bed_origin and bed_size: the printable area of the plate. clearance: the
+// extruder clearance radius kept between the tiles of the row.
+ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double clearance, const Calib_Params &params);
 
 enum FlowRatioCalibrationType {
     COMPLETE_CALIBRATION = 0,

@@ -804,6 +804,113 @@ TEST_CASE("Between the patches of the Z offset test the nozzle clears what is pr
     CHECK(runs.lowest >= 1. - 1e-6);
 }
 
+// On a Replicator Z18 the order of the Z offset test keeps every travel off
+// the patches printed before it (tests/libslic3r/test_calib.cpp). On a
+// narrower bed the row can reach past the groups on the right, and the travel
+// between them crosses the end of the row. Sliced as Plater lays the test
+// out, every travel over a patch printed before has to clear it by 1 mm on
+// each bed: in the G-code and, where the printer gets one, in the toolpath.
+// Where the travel runs over the last tile of the row (Method, Sketch), the
+// test also requires the crossing, so that it cannot pass on a layout without
+// one. On the Sketch Sprint the right-hand groups overlap that tile by 2 mm
+// only, and the travel passes beside it. On the Sketch the travel reaches
+// only about 0.3 mm into the 1 mm margin around that tile: should the
+// crossing check fail there, the layout has moved, not the lift.
+TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patches by 1 mm", "[MakerBotExport]")
+{
+    const auto [printer, flavor, area, width, depth, toolpath, crosses] =
+        GENERATE(table<std::string, std::string, std::string, double, double, bool, bool>({
+            {"Replicator Z18", "makerbot_birdwing", "0x0,300x0,300x305,0x305", 300., 305., true, false},
+            {"Method, Method X, Method X CF", "makerbot_lava", "0x0,152x0,152x190,0x190", 152., 190., true, true},
+            {"Sketch", "makerbot_lava", "0x0,150x0,150x150,0x150", 150., 150., false, true},
+            {"Sketch Sprint", "makerbot_lava", "0x0,221.5x0,221.5x221.5,0x221.5", 221.5, 221.5, false, false},
+        }));
+    DYNAMIC_SECTION(printer) {
+        const DynamicPrintConfig config = makerbot_config({
+            {"gcode_flavor", flavor},
+            {"printable_area", area},
+            {"layer_height", 0.2},
+            {"initial_layer_print_height", 0.2},
+            {"print_sequence", "by object"},
+            {"gcode_label_objects", 1},
+            {"extruder_clearance_radius", 10},
+            {"z_hop", "0.4"},
+            {"z_hop_types", "Slope Lift"},
+            {"retraction_length", "0.5"},
+            {"retraction_minimum_travel", "2"},
+            {"wipe", "1"},
+            {"wipe_distance", "3"},
+            {"wall_loops", 1},
+            {"top_shell_layers", 1},
+            {"bottom_shell_layers", 1},
+            {"sparse_infill_density", "0%"},
+            {"skirt_loops", 0},
+            {"brim_type", "no_brim"},
+            {"enable_prime_tower", 0},
+        });
+        Calib_Params params;
+        params.mode             = CalibMode::Calib_Z_offset;
+        params.start            = 0.14;
+        params.end              = 0.26;
+        params.step             = 0.02;
+        params.z_offset_corners = true;
+        const ZOffsetPlan plan = z_offset_plan(Vec2d(0., 0.), Vec2d(width, depth), 0., params);
+        REQUIRE(plan.n > 0);
+        CAPTURE(plan.n, plan.corners);
+        // Without the corner groups the test would check the row alone.
+        REQUIRE(plan.corners);
+
+        // The objects as Plater::calib_z_offset() creates them.
+        Model              model;
+        const TriangleMesh tile = make_cube(plan.tile, plan.tile, plan.tile_h);
+        for (const ZOffsetPatch &patch : plan.patches) {
+            ModelObject *object = model.add_object();
+            object->name        = patch.name;
+            object->add_volume(tile);
+            object->add_volume(patch.flag);
+            object->add_instance();
+            object->instances.front()->set_offset(Vec3d(patch.pos.x(), patch.pos.y(), 0.));
+            object->ensure_on_bed();
+        }
+        Print print;
+        for (ModelObject *object : model.objects)
+            print.auto_assign_extruders(object);
+        print.apply(model, config);
+        print.validate();
+        print.set_status_silent();
+        print.set_calib_params(plan.run);
+        const std::string gcode = Test::gcode(print);
+        REQUIRE_FALSE(gcode.empty());
+
+        // Without a crossing the lowest clearance stays at its maximum.
+        const SequentialClearance written = sequential_clearance(gcode_path_points(gcode));
+        CHECK(written.objects >= plan.patches.size());
+        if (crosses)
+            CHECK(written.lowest < std::numeric_limits<double>::max());
+        CHECK(written.lowest >= 1. - 1e-6);
+        if (toolpath) {
+            ScopedTemporaryDir dir;
+            const std::string  gcode_path = (dir.path() / "zoff.gcode").string();
+            {
+                boost::nowide::ofstream out(gcode_path);
+                out << gcode;
+            }
+            BirdwingBuildVolume volume;
+            volume.x = width;
+            volume.y = depth;
+            std::string       error;
+            const std::string json =
+                gcode_to_birdwing_jsontoolpath(gcode_path, volume, 0.2, error, nullptr, flavor == "makerbot_lava");
+            REQUIRE(error.empty());
+            const SequentialClearance runs = sequential_clearance(toolpath_points(json));
+            CHECK(runs.objects >= plan.patches.size());
+            if (crosses)
+                CHECK(runs.lowest < std::numeric_limits<double>::max());
+            CHECK(runs.lowest >= 1. - 1e-6);
+        }
+    }
+}
+
 // A printer with one extruder cannot change to a second one. The export
 // stops with a message, as for arcs, and leaves the G-code in place; the
 // Method has two extruders and goes on.

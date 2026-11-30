@@ -4,6 +4,7 @@
 #include "libslic3r/CustomGCode.hpp"
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
@@ -13,6 +14,8 @@
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Point.hpp"
+#include "libslic3r/Polygon.hpp"
+#include "libslic3r/Geometry/ConvexHull.hpp"
 
 using namespace Slic3r;
 
@@ -112,4 +115,109 @@ TEST_CASE("PA pattern resets the extruder after the final layer in absolute E mo
 
     REQUIRE(state.max_e > 1.);
     REQUIRE_THAT(state.final_e, Catch::Matchers::WithinAbs(0., 1e-9));
+}
+
+namespace {
+
+// The Z offset test with its default range for a 0.20 mm first layer and the
+// leveling check, on the printable area of a Replicator Z18 (300 x 305 mm).
+// Plater reads the clearance from the process profile; the MakerBot profiles
+// leave it at 0.
+ZOffsetPlan z18_z_offset_plan()
+{
+    Calib_Params params;
+    params.mode             = CalibMode::Calib_Z_offset;
+    params.start            = 0.14;
+    params.end              = 0.26;
+    params.step             = 0.02;
+    params.z_offset_corners = true;
+    return z_offset_plan(Vec2d(0., 0.), Vec2d(300., 305.), 0., params);
+}
+
+// The box of a patch on the bed: its tile and its flag.
+BoundingBoxf z_offset_footprint(const ZOffsetPlan &plan, const ZOffsetPatch &patch)
+{
+    const BoundingBoxf3 flag = patch.flag.bounding_box();
+    BoundingBoxf        box;
+    box.merge(Vec2d(patch.pos + Vec2d(std::min(0., flag.min.x()), std::min(0., flag.min.y()))));
+    box.merge(Vec2d(patch.pos + Vec2d(std::max(plan.tile, flag.max.x()), std::max(plan.tile, flag.max.y()))));
+    return box;
+}
+
+Polygon scaled_rectangle(const Vec2d &min, const Vec2d &max)
+{
+    return Polygon({Point::new_scale(min.x(), min.y()), Point::new_scale(max.x(), min.y()),
+                    Point::new_scale(max.x(), max.y()), Point::new_scale(min.x(), max.y())});
+}
+
+} // namespace
+
+TEST_CASE("The Z offset test prints the row first and then each corner from its highest patch", "[Calib]")
+{
+    const ZOffsetPlan plan = z18_z_offset_plan();
+    REQUIRE(plan.n == 7);
+    REQUIRE(plan.corners);
+
+    std::vector<std::string> order;
+    for (int k = 7; k >= 1; --k)
+        order.push_back("z_offset_tile_" + std::to_string(k));
+    for (const char *corner : {"back_left", "back_right", "front_right", "front_left"})
+        for (int i = 3; i >= 1; --i)
+            order.push_back(std::string(z_offset_corner_prefix) + corner + "_" + std::to_string(i));
+    REQUIRE(plan.patches.size() == order.size());
+    for (size_t i = 0; i < order.size(); ++i) {
+        CAPTURE(i);
+        CHECK(plan.patches[i].name == order[i]);
+    }
+
+    // From the highest patch to the lowest within the row and within each corner.
+    for (size_t i = 1; i < plan.patches.size(); ++i) {
+        const bool starts_corner = i >= 7 && (i - 7) % 3 == 0;
+        if (starts_corner)
+            continue;
+        CAPTURE(plan.patches[i].name);
+        CHECK(plan.patches[i].height < plan.patches[i - 1].height);
+    }
+    // Along the back the groups run from left to right, along the front from right to left.
+    for (size_t g = 0; g < 4; ++g) {
+        const ZOffsetPatch &first = plan.patches[7 + 3 * g];
+        const ZOffsetPatch &last  = plan.patches[9 + 3 * g];
+        CAPTURE(first.name);
+        if (g < 2)
+            CHECK(last.pos.x() > first.pos.x());
+        else
+            CHECK(last.pos.x() < first.pos.x());
+    }
+}
+
+// On a Z18 the nozzle tore printed patches off on its way to the next one.
+// Between two objects of a sequential print it travels from the last layer of
+// the object it leaves, the flag, to the middle of the next object. No such
+// travel may pass a patch printed before it, 2 mm around the patch included.
+// That holds on the Z18 bed. On a narrower one a travel crosses the end of
+// the row; tests/fff_print/test_makerbot_export.cpp checks the lift there.
+TEST_CASE("On a Z18 no travel of the Z offset test crosses a patch printed before it", "[Calib]")
+{
+    const ZOffsetPlan plan = z18_z_offset_plan();
+    REQUIRE(plan.patches.size() == 19);
+
+    for (size_t i = 0; i + 1 < plan.patches.size(); ++i) {
+        const ZOffsetPatch &from = plan.patches[i];
+        const ZOffsetPatch &to   = plan.patches[i + 1];
+        const BoundingBoxf3 flag = from.flag.bounding_box();
+        const Vec2d         flag_min(from.pos.x() + flag.min.x(), from.pos.y() + flag.min.y());
+        const Vec2d         flag_max(from.pos.x() + flag.max.x(), from.pos.y() + flag.max.y());
+        const Vec2d         target = z_offset_footprint(plan, to).center();
+        // Every straight travel from the flag to the target lies in this hull.
+        const Polygon reach = Geometry::convex_hull(Points{
+            Point::new_scale(flag_min.x(), flag_min.y()), Point::new_scale(flag_max.x(), flag_min.y()),
+            Point::new_scale(flag_max.x(), flag_max.y()), Point::new_scale(flag_min.x(), flag_max.y()),
+            Point::new_scale(target.x(), target.y())});
+        for (size_t j = 0; j < i; ++j) {
+            const BoundingBoxf printed = z_offset_footprint(plan, plan.patches[j]);
+            CAPTURE(from.name, to.name, plan.patches[j].name);
+            CHECK_FALSE(Geometry::convex_polygons_intersect(
+                reach, scaled_rectangle(printed.min - Vec2d(2., 2.), printed.max + Vec2d(2., 2.))));
+        }
+    }
 }
