@@ -1258,19 +1258,20 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
                             "height. Do not change the Z offset before the test."),
                          wxString::FromDouble(h1, std::llround(h1 * 1000.0) % 10 == 0 ? 2 : 3)) + "\n\n" +
         _L("Each patch carries a flag with its height. Pick the patch with the cleanest first "
-           "layer. The patches print from the highest to the lowest, patch 1 on the left last. If "
-           "the printer stops with a filament jam, that patch is too close: cancel the print and "
+           "layer. The middle row prints from the highest patch to the lowest, patch 1 on the left "
+           "last. If the printer stops with a filament jam, that patch is too close: cancel the print and "
            "judge the patches finished before it. A jam already on the first patch has another "
            "cause: cancel the print and find it before you repeat the test.") + " " +
         _L("On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = "
            "current Z offset - (patch height - first layer height).");
     auto hint = new wxStaticText(this, wxID_ANY, hint_text + "\n\n" +
-        _L("With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 from "
-           "left to right and by 1 to 3 bars on the flag. Judge each corner on its own: tilt = height "
+        _L("With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by "
+           "1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height "
            "of its best patch - height of the best patch in the middle row; a positive tilt means the bed is "
            "closer to the nozzle there. If the tilt of a corner is at least the height step between its "
-           "patches, level the bed, repeat the test and only then change the Z offset. All patches, the "
-           "corner patches too, print from the highest to the lowest."));
+           "patches, level the bed, repeat the test and only then change the Z offset. The corners print "
+           "after the middle row, each from its highest patch to its lowest; a filament jam in a corner "
+           "leaves the middle row valid."));
     hint->Wrap(FromDIP(420));
     settings_sizer->Add(hint, 0, wxALL, FromDIP(5));
 

@@ -19979,8 +19979,8 @@ static ZoffPlan zoff_plan(Plater &plater, const Calib_Params &params)
     }
 
     // Leveling check: a group of three patches in each corner, numbered 1 to
-    // 3 from left to right like the row and by 1 to 3 bars on the flag. The
-    // groups keep 15 mm from the sides and the back of the printable area and
+    // 3 by 1 to 3 bars on the flag, 1 the lowest. The groups keep 15 mm from
+    // the sides and the back of the printable area and
     // 25 mm from the front, clear of the prime line of the MakerBot start
     // code: it runs at Y 1 to 19.1 mm (Sketch, Replicator Original, 2 and 2X,
     // Birdwing, Method); on the Sketch Large and Sketch Sprint (Y 24.1 and
@@ -20012,21 +20012,35 @@ static ZoffPlan zoff_plan(Plater &plater, const Calib_Params &params)
         if (x_right - x_left >= group_box.size().x() + free_gap
             && y_front + group_box.max.y() + free_gap <= row_box.min.y()
             && y_back + group_box.min.y() >= row_box.max.y() + free_gap) {
-            const char *const corner_names[] = {"front_left", "front_right", "back_left", "back_right"};
-            const Vec2d       corner_origins[] = {Vec2d(x_left, y_front), Vec2d(x_right, y_front),
-                                                  Vec2d(x_left, y_back), Vec2d(x_right, y_back)};
-            for (int c = 0; c < 4; ++c)
-                for (int i = 0; i < 3; ++i) {
+            // The corners print after the row, around the bed: back left, back
+            // right, front right, front left, each from its highest patch to its
+            // lowest. Along the back a group runs from left to right, along the
+            // front from right to left. On a Replicator Z18 no travel then
+            // crosses a patch printed before it. On a narrower bed the row can
+            // reach past the groups on the right, and the travel from the back
+            // right group to the front right one crosses the end of the row
+            // (Method, Method X and X CF, Sketch) or passes just beside it
+            // (Sketch Sprint), at the lift between the patches, at least 1 mm
+            // above all that is printed. The row is finished before the first
+            // corner patch, so a jam in a corner leaves it valid. Patch i keeps
+            // its height and its i bars.
+            struct Corner
+            {
+                const char *name;
+                Vec2d       origin;
+                bool        highest_left;
+            };
+            const Corner corners[] = {{"back_left", Vec2d(x_left, y_back), true},
+                                      {"back_right", Vec2d(x_right, y_back), true},
+                                      {"front_right", Vec2d(x_right, y_front), false},
+                                      {"front_left", Vec2d(x_left, y_front), false}};
+            for (const Corner &c : corners)
+                for (int i = 2; i >= 0; --i) {
                     ZoffPatch pt = group[i];
-                    pt.name = std::string(z_offset_corner_prefix) + corner_names[c] + "_" + std::to_string(i + 1);
-                    pt.pos += corner_origins[c];
+                    pt.name = std::string(z_offset_corner_prefix) + c.name + "_" + std::to_string(i + 1);
+                    pt.pos  = c.origin + Vec2d(double(c.highest_left ? 2 - i : i) * pitch, 0.0);
                     patches.push_back(std::move(pt));
                 }
-            // The corner patches join the row's order, from the highest
-            // patch to the lowest; equal heights keep the row first.
-            std::stable_sort(patches.begin(), patches.end(), [](const ZoffPatch &a, const ZoffPatch &b) {
-                return std::llround(a.height * 1e6) > std::llround(b.height * 1e6);
-            });
             plan.corners = true;
         }
     }
@@ -20117,7 +20131,8 @@ void Plater::calib_z_offset(const Calib_Params& params)
     if (plan.corners)
         get_notification_manager()->push_notification(into_u8(wxString::Format(
             _L("Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 "
-               "from left to right and by the bars on their flags. The highest patches print first."),
+               "by the bars on their flags. The corners print after the middle row, each from its highest "
+               "patch to its lowest."),
             zoff_height_label(z_offset_corner_height(run, 1)), zoff_height_label(z_offset_corner_height(run, 2)),
             zoff_height_label(z_offset_corner_height(run, 3)))));
 

@@ -6658,7 +6658,9 @@ DynamicConfig GCode::timelapse_gcode_config(const Print &print, coordf_t print_z
 // object renamed by hand), from the object's position in print.objects(), the
 // order of the object list, counted from the back over the objects without
 // the corner prefix: Plater creates the tiles from the highest to the lowest,
-// and the corner patches of the leveling check join that order.
+// and the corner patches of the leveling check after them. A corner patch
+// renamed without its prefix and its number therefore counts as a tile at the
+// back of the row: on its own it gets the height of tile 1.
 static int zoff_calib_name_index(const std::string &s)
 {
     int val = -1, cur = 0; bool in_num = false;
