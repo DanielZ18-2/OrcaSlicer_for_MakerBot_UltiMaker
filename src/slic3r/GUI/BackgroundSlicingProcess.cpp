@@ -51,6 +51,7 @@
 #include <stdexcept>
 #include <cctype>
 
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/format/format_fwd.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/log/trivial.hpp>
@@ -70,6 +71,20 @@
 #endif
 
 namespace Slic3r {
+
+bool export_keeps_gcode(const std::string &export_path)
+{
+    return boost::iequals(boost::filesystem::path(export_path).extension().string(), ".gcode");
+}
+
+std::string native_export_path(const std::string &chosen, const std::string &archive_ext, bool gcode_filter)
+{
+    if (gcode_filter && export_keeps_gcode(chosen))
+        return chosen;
+    boost::filesystem::path path(chosen);
+    path.replace_extension(gcode_filter ? std::string(".gcode") : archive_ext);
+    return path.string();
+}
 
 bool SlicingProcessCompletedEvent::critical_error() const
 {
@@ -907,7 +922,13 @@ void BackgroundSlicingProcess::finalize_gcode()
             // gcfUltiGCode=18 (see PrintConfig.hpp enum order).
             BOOST_LOG_TRIVIAL(info) << "MakerBot/UltiMaker Fork: finalize_gcode() dispatch sees gcode_flavor="
                 << (int)_bsp_f2 << " for export_path=" << m_export_path;
-            if (_bsp_f2 == gcfMakerBotBirdwing || _bsp_f2 == gcfMakerBotLava) {
+            const bool _archive2 = _bsp_f2 == gcfMakerBotBirdwing || _bsp_f2 == gcfMakerBotLava ||
+                                   _bsp_f2 == gcfGriffin || _bsp_f2 == gcfCheetah || _bsp_f2 == gcfMakerBotLegacy;
+            if (_archive2 && export_keeps_gcode(export_path)) {
+                // The G-code filter of the export dialog: the G-code itself,
+                // no archive that would take the place of a file of its name.
+                BOOST_LOG_TRIVIAL(info) << "MakerBot/UltiMaker Fork: " << export_path << " keeps the G-code, no archive";
+            } else if (_bsp_f2 == gcfMakerBotBirdwing || _bsp_f2 == gcfMakerBotLava) {
                 const std::string _arch2 = MakerBotExport::pack_to_archive(export_path, m_fff_print->config());
                 if (!_arch2.empty())
                     BOOST_LOG_TRIVIAL(info) << "MakerBotExport: archive at " << _arch2;
@@ -1011,7 +1032,11 @@ void BackgroundSlicingProcess::export_gcode()
             // DEBUG (2026-06-18): see matching comment in finalize_gcode() above.
             BOOST_LOG_TRIVIAL(info) << "MakerBot/UltiMaker Fork: export_gcode() dispatch sees gcode_flavor="
                 << (int)_bsp_f << " for export_path=" << m_export_path;
-            if (_bsp_f == gcfMakerBotBirdwing || _bsp_f == gcfMakerBotLava) {
+            const bool _archive = _bsp_f == gcfMakerBotBirdwing || _bsp_f == gcfMakerBotLava ||
+                                  _bsp_f == gcfGriffin || _bsp_f == gcfCheetah || _bsp_f == gcfMakerBotLegacy;
+            if (_archive && export_keeps_gcode(export_path)) {
+                BOOST_LOG_TRIVIAL(info) << "MakerBot/UltiMaker Fork: " << export_path << " keeps the G-code, no archive";
+            } else if (_bsp_f == gcfMakerBotBirdwing || _bsp_f == gcfMakerBotLava) {
                 const std::string _arch = MakerBotExport::pack_to_archive(export_path, m_fff_print->config());
                 if (!_arch.empty())
                     BOOST_LOG_TRIVIAL(info) << "MakerBotExport: archive created at " << _arch;

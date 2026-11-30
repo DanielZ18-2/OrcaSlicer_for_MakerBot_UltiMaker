@@ -21874,6 +21874,11 @@ void Plater::export_gcode(bool prefer_removable)
                 ? _L("Save X3G file as:")
             : (printer_technology() == ptFFF) ? _L("Save G-code file as:") : _L("Save SLA file as:");
         // Auto-correct file extension for MakerBot/UltiMaker
+        const std::string _archive_ext =
+            (_gcf_val == gcfMakerBotBirdwing || _gcf_val == gcfMakerBotLava) ? ".makerbot"
+            : (_gcf_val == gcfGriffin || _gcf_val == gcfCheetah)              ? ".ufp"
+            : (_gcf_val == gcfMakerBotLegacy)                                 ? ".x3g"
+                                                                              : "";
         fs::path _out_file = default_output_file;
         if (_gcf_val == gcfMakerBotBirdwing || _gcf_val == gcfMakerBotLava)
             _out_file = _out_file.parent_path() / (_out_file.stem().string() + ".makerbot");
@@ -21904,6 +21909,28 @@ void Plater::export_gcode(bool prefer_removable)
                     break;
                 }
             }
+        }
+        // MakerBot / UltiMaker Fork: the filter chosen in the dialog decides.
+        // The G-code filter (the second) exports the G-code itself, the
+        // printer's own filter its archive, each under the chosen name with
+        // the extension of its format. The dialog asked before replacing the
+        // file it was given; a name it did not show is asked for here.
+        if (!output_path.empty() && !_archive_ext.empty()) {
+            const bool        _gcode_filter = dlg.GetFilterIndex() == 1;
+            const fs::path    _target       = native_export_path(output_path.string(), _archive_ext, _gcode_filter);
+            const std::string _chosen       = output_path.filename().string();
+            if (_target != output_path) {
+                if (fs::exists(_target) &&
+                    MessageDialog(this, from_path(_target) + "\n\n" + _L("The file already exists, do you want to replace it?"),
+                                  _L("Warning"), wxYES_NO | wxNO_DEFAULT | wxICON_WARNING).ShowModal() != wxID_YES)
+                    output_path.clear();
+                else
+                    output_path = _target;
+            }
+            BOOST_LOG_TRIVIAL(info) << "export dialog: " << (_gcode_filter ? std::string("G-code") : _archive_ext)
+                                    << " filter, chosen \"" << _chosen << "\", "
+                                    << (output_path.empty() ? std::string("not replacing \"") + _target.filename().string() + "\""
+                                                            : "writes \"" + output_path.filename().string() + "\"");
         }
     }
 

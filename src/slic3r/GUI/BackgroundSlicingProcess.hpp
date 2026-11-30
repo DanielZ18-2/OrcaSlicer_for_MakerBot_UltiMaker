@@ -37,6 +37,16 @@ class DynamicPrintConfig;
 class Model;
 class SLAPrint;
 
+// MakerBot / UltiMaker Fork: a printer with a file format of its own
+// (.makerbot, .ufp, .x3g) exports the G-code itself under a name that ends in
+// .gcode, in any case, and its archive under any other name.
+// native_export_path() is the file the export writes for the name and the
+// filter chosen in the export dialog: with the G-code filter the G-code,
+// under a name that ends in .gcode, with the printer's own filter the
+// archive, under the name with the extension of the archive.
+bool        export_keeps_gcode(const std::string &export_path);
+std::string native_export_path(const std::string &chosen, const std::string &archive_ext, bool gcode_filter);
+
 class SlicingStatusEvent : public wxEvent
 {
 public:
