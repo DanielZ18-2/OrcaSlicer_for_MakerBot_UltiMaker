@@ -20,6 +20,7 @@
 #include <string>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <wx/string.h>
 
@@ -141,6 +142,12 @@ bool crc_matches(const std::string& data, unsigned long long crc);
 // Whether a block of `block` bytes still fits after `received`, within `limit`
 // for the whole file. A negative block never fits.
 bool transfer_fits(size_t received, long long block, size_t limit);
+
+// The Z offset field of the device tab: a number of millimetres with a
+// decimal point or a decimal comma, a sign and spaces around it allowed.
+// Empty for anything else and for a value beyond +-limit, the range the
+// printer reports.
+std::optional<double> parse_z_offset(const std::string& text, double limit);
 
 // unload_filament heats the nozzle to temperature first (conveyor
 // machine/birdwing.py: tool_index, temperature_settings). Without a

@@ -65,6 +65,11 @@ private:
     std::chrono::steady_clock::time_point m_z_offset_last_read{}; // end of the last read
     int         m_z_offset_failures = 0;           // reads in a row without a value
     wxTextCtrl* m_z_offset_text   = nullptr;
+    // Why a typed value was not sent, under the slider; empty and hidden otherwise.
+    wxStaticText* m_z_offset_hint = nullptr;
+    bool        m_z_offset_typed = false;          // the field holds a value typed but not sent
+    bool        m_z_offset_marked = false;         // the field carries the mark of such a value
+    wxColour    m_z_offset_field_bg, m_z_offset_field_fg; // its own colours, kept while marked
 
     // --- Telemetry & extruder information (all families, content varies) ---
     wxStaticText* m_lbl_extruder_1        = nullptr; // value field: "Smart Extruder status"
@@ -160,6 +165,8 @@ private:
     static MBDeviceCategory category_for_config(const DynamicPrintConfig& config);
     bool ensure_kaiten_session(std::string& error); // lazily opens m_kaiten_session
     void sync_z_offset_to_hardware(double offset_mm);
+    void read_back_z_offset(double sent_mm); // shows the value the printer took
+    void set_z_offset_hint(const wxString& text, bool error); // error: the field is marked too
     void execute_printer_action(const std::string& action_id);
     void start_print_with_confirmation(); // print->put after build-plate confirmation
     void update_telemetry_ui(const std::string& status, int temp_ext, int temp_bed, int progress, int elapsed_s, int remaining_s);

@@ -600,6 +600,9 @@ public:
         m_tolerate_failures = true;
     }
 
+    // Called on the GUI thread when a call failed, before the error dialog.
+    void set_on_error(std::function<void(const std::string&)> on_error) { m_on_error = std::move(on_error); }
+
     void process(Ctl& /*ctl*/) override {
         auto* mb = dynamic_cast<MakerbotLink*>(m_host.get());
         if (!mb) { m_error = "Active printer is not a MakerbotLink host."; return; }
@@ -644,6 +647,8 @@ public:
             else if (!m_success_message.empty())
                 wxMessageDialog(m_panel, m_success_message, _L("Print"), wxOK | wxICON_INFORMATION).ShowModal();
         } else {
+            if (m_on_error)
+                m_on_error(m_error);
             wxMessageDialog(m_panel, wxString::Format(_L("Command failed: %s"), m_error.c_str()),
                 _L("Error"), wxOK | wxICON_ERROR).ShowModal();
         }
@@ -662,6 +667,7 @@ private:
     int m_timeout_s;
     wxString m_success_message;
     std::function<void(const nlohmann::json&)> m_on_result;
+    std::function<void(const std::string&)> m_on_error;
     bool m_clear_plate_after = false;
     bool m_ok = false;
     std::string m_error;
@@ -927,6 +933,9 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
     m_zoom_slider = nullptr;
     m_z_offset_slider = nullptr;
     m_z_offset_text = nullptr;
+    m_z_offset_hint = nullptr;
+    m_z_offset_typed = false;
+    m_z_offset_marked = false;
     m_btn_pause = m_btn_resume = m_btn_cancel = nullptr;
     m_btn_preheat = nullptr;
     m_btn_rename = nullptr;
@@ -1064,6 +1073,12 @@ void MakerbotDevicePanel::build_z_offset_section() {
     z_scale->AddSpacer(FromDIP(60) + FromDIP(2) + FromDIP(24) + FromDIP(5)); // value field + unit + margins
     z_offset_sizer->Add(z_scale, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(2));
 
+    // Under the scale of the slider: why a typed value was not sent. Hidden
+    // while there is nothing to say.
+    m_z_offset_hint = new wxStaticText(this, wxID_ANY, wxEmptyString);
+    m_z_offset_hint->Hide();
+    z_offset_sizer->Add(m_z_offset_hint, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(2));
+
     // (5c) Direction hint directly below the slider
     wxStaticText* z_dir = new wxStaticText(this, wxID_ANY,
         _L("Positive = less distance between nozzle and build plate; negative = more distance."));
@@ -1081,41 +1096,74 @@ void MakerbotDevicePanel::build_z_offset_section() {
     (m_col_right ? m_col_right : m_main_sizer)->Add(z_offset_warn, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(5));
 
     // --- Z-Offset-Eingabe (Neuverdrahtung) -------------------------------
-    // The send timer is a member, bound once in the constructor.
+    // The send timer is a member, bound once in the constructor. The field
+    // takes a decimal point or a decimal comma. Nothing typed is dropped
+    // without a word: Enter sends a value, anything else stays in the field
+    // with a note under the slider. Every input and every send is logged.
+    const auto invalid_note = [this] {
+        return wxString::Format(_L("Not a valid Z offset: enter a number from %s to %s mm, with a point or a comma."),
+                                wxString::Format("%.2f", -m_z_offset_max_mm), wxString::Format("%.2f", m_z_offset_max_mm));
+    };
     m_z_offset_slider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&){
         if (!m_z_offset_slider || !m_z_offset_text) return;
+        if (m_z_offset_typed)
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset input '"
+                                    << m_z_offset_text->GetValue().ToUTF8().data() << "' replaced by the slider";
+        m_z_offset_typed = false;
+        set_z_offset_hint(wxEmptyString, false);
         m_z_offset_text->ChangeValue(wxString::Format("%.2f",
             m_z_offset_slider->GetValue() / 100.0));
         m_z_offset_moved           = true;
         m_z_offset_move_generation = m_ui_generation;
         m_z_offset_send_timer.StartOnce(600);
     });
-    m_z_offset_text->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent&){
+    m_z_offset_text->Bind(wxEVT_SET_FOCUS, [this](wxFocusEvent& e){
+        // What is typed replaces the value instead of going into it.
+        CallAfter([this] {
+            if (m_z_offset_text)
+                m_z_offset_text->SelectAll();
+        });
+        e.Skip();
+    });
+    m_z_offset_text->Bind(wxEVT_TEXT, [this](wxCommandEvent&){
+        m_z_offset_typed = true;
+        set_z_offset_hint(_L("Not sent yet: press Enter to send the value to the printer."), false);
+    });
+    m_z_offset_text->Bind(wxEVT_TEXT_ENTER, [this, invalid_note](wxCommandEvent&){
         if (!m_z_offset_slider || !m_z_offset_text) return;
-        wxString s = m_z_offset_text->GetValue();
-        s.Replace(",", ".");
-        double v = 0.0;
-        if (!s.ToCDouble(&v)) {
-            m_z_offset_text->ChangeValue(wxString::Format("%.2f",
-                m_z_offset_slider->GetValue() / 100.0));
+        const std::string           text = m_z_offset_text->GetValue().ToUTF8().data();
+        const std::optional<double> v    = kaiten::parse_z_offset(text, m_z_offset_max_mm);
+        if (!v) {
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset input '" << text << "' rejected: not a value from "
+                                    << -m_z_offset_max_mm << " to " << m_z_offset_max_mm << " mm";
+            set_z_offset_hint(invalid_note(), true);
             return;
         }
-        if (v >  m_z_offset_max_mm) v =  m_z_offset_max_mm;
-        if (v < -m_z_offset_max_mm) v = -m_z_offset_max_mm;
-        const int ticks = (int)std::lround(v * 100.0);
+        // Without the printer's own value there is no base to change.
+        if (!m_z_offset_known) {
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset input '" << text
+                                    << "' not sent: the printer has not reported its Z offset";
+            set_z_offset_hint(_L("Not sent: the printer has not reported its Z offset yet."), true);
+            return;
+        }
+        const int ticks = (int)std::lround(*v * 100.0);
+        BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset input '" << text << "' -> " << ticks / 100.0 << " mm";
         m_z_offset_slider->SetValue(ticks);
         m_z_offset_text->ChangeValue(wxString::Format("%.2f", ticks / 100.0));
         m_z_offset_send_timer.Stop();
         m_z_offset_moved = false;
-        // Without the printer's own value there is no base to change.
-        if (!m_z_offset_known)
-            return;
+        m_z_offset_typed = false;
+        set_z_offset_hint(wxEmptyString, false);
         sync_z_offset_to_hardware(ticks / 100.0);
     });
-    m_z_offset_text->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& e){
-        if (m_z_offset_slider && m_z_offset_text)
-            m_z_offset_text->ChangeValue(wxString::Format("%.2f",
-                m_z_offset_slider->GetValue() / 100.0));
+    m_z_offset_text->Bind(wxEVT_KILL_FOCUS, [this, invalid_note](wxFocusEvent& e){
+        // A typed value stays in the field until Enter sends it.
+        if (m_z_offset_text && m_z_offset_typed) {
+            const std::string text = m_z_offset_text->GetValue().ToUTF8().data();
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset input '" << text << "' left without Enter, not sent";
+            if (!kaiten::parse_z_offset(text, m_z_offset_max_mm))
+                set_z_offset_hint(invalid_note(), true);
+        }
         e.Skip();
     });
     // Locked to the eye as well until the printer has reported its value.
@@ -1406,11 +1454,74 @@ void MakerbotDevicePanel::sync_z_offset_to_hardware(double offset_mm) {
     std::unique_ptr<PrintHost> host(PrintHost::get_print_host(const_cast<DynamicPrintConfig*>(m_active_config)));
     if (!dynamic_cast<MakerbotLink*>(host.get())) return;
     const nlohmann::json params = {{"offset", offset_mm}};
+    // Taken: the field shows the value the printer reads back. Failed: the
+    // value is read again, the controls wait for it.
     auto job = std::make_shared<KaitenActionJob>(this, std::move(host), m_kaiten_session,
                                                   "set_z_adjusted_offset", params, 10,
-                                                  std::string(), nullptr);
+                                                  std::string(), [this, offset_mm](const nlohmann::json&) {
+                                                      read_back_z_offset(offset_mm);
+                                                  });
+    job->set_on_error([this](const std::string&) {
+        BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset not confirmed, reading it again";
+        apply_z_offset_value(0.0, false);
+        set_z_offset_hint(_L("The printer did not confirm the value. Its Z offset is read again."), true);
+    });
     m_kaiten_worker->push(job);
     BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z-Offset " << offset_mm << "mm ueber Worker eingereiht";
+}
+
+void MakerbotDevicePanel::read_back_z_offset(double sent_mm) {
+    if (!m_kaiten_worker || !m_active_config)
+        return;
+    std::unique_ptr<PrintHost> host(PrintHost::get_print_host(const_cast<DynamicPrintConfig*>(m_active_config)));
+    if (!dynamic_cast<MakerbotLink*>(host.get())) return;
+    const auto not_confirmed = [this] {
+        BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset not confirmed, reading it again";
+        apply_z_offset_value(0.0, false);
+        set_z_offset_hint(_L("The printer did not confirm the value. Its Z offset is read again."), true);
+    };
+    auto job = std::make_shared<KaitenActionJob>(this, std::move(host), m_kaiten_session,
+                                                  "get_z_adjusted_offset", nlohmann::json::object(), 10,
+                                                  std::string(), [this, sent_mm, not_confirmed](const nlohmann::json& response) {
+        const nlohmann::json& result = kaiten::result_of(response);
+        if (!result.is_number()) {
+            not_confirmed();
+            return;
+        }
+        const double value = result.get<double>();
+        BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset confirmed by the printer: " << value
+                                << " mm (sent " << sent_mm << " mm)";
+        apply_z_offset_value(value, true);
+        if (std::abs(value - sent_mm) > 0.005 && !m_z_offset_typed)
+            set_z_offset_hint(wxString::Format(_L("The printer took %s mm."), wxString::Format("%.2f", value)), false);
+    });
+    job->set_on_error([not_confirmed](const std::string&) { not_confirmed(); });
+    m_kaiten_worker->push(job);
+}
+
+void MakerbotDevicePanel::set_z_offset_hint(const wxString& text, bool error) {
+    if (m_z_offset_text && error != m_z_offset_marked) {
+        // Marked while the field holds a value that was not sent: dark text
+        // on light red, readable in a dark theme too. Unmarked, the field
+        // gets back the colours it had, those of the theme.
+        if (error) {
+            m_z_offset_field_bg = m_z_offset_text->GetBackgroundColour();
+            m_z_offset_field_fg = m_z_offset_text->GetForegroundColour();
+        }
+        m_z_offset_text->SetBackgroundColour(error ? wxColour(255, 214, 214) : m_z_offset_field_bg);
+        m_z_offset_text->SetForegroundColour(error ? *wxBLACK : m_z_offset_field_fg);
+        m_z_offset_text->Refresh();
+        m_z_offset_marked = error;
+    }
+    if (!m_z_offset_hint)
+        return;
+    // The red of the Z offset warning of this panel, lighter on a dark background.
+    const wxColour error_colour = wxGetApp().dark_mode() ? wxColour(255, 120, 120) : wxColour(200, 60, 60);
+    m_z_offset_hint->SetForegroundColour(error ? error_colour : GetForegroundColour());
+    m_z_offset_hint->SetLabel(text);
+    m_z_offset_hint->Wrap(FromDIP(340));
+    m_z_offset_hint->Show(!text.empty());
+    Layout();
 }
 
 // Reads the local .makerbot path from the pending file, shows a
@@ -1837,7 +1948,7 @@ void MakerbotDevicePanel::apply_z_offset_range(double max_mm) {
         if (m_z_offset_slider->GetValue() >  lim) m_z_offset_slider->SetValue(lim);
         if (m_z_offset_slider->GetValue() < -lim) m_z_offset_slider->SetValue(-lim);
     }
-    if (m_z_offset_text)
+    if (m_z_offset_text && !m_z_offset_typed)
         m_z_offset_text->ChangeValue(wxString::Format("%.2f",
             m_z_offset_slider ? m_z_offset_slider->GetValue() / 100.0 : 0.0));
 }
@@ -1870,8 +1981,16 @@ void MakerbotDevicePanel::apply_z_offset_value(double value_mm, bool read) {
         if (t < -lim) t = -lim;
         m_z_offset_slider->SetValue(t);
     }
-    if (m_z_offset_text)
-        m_z_offset_text->ChangeValue(wxString::Format("%.2f", ticks / 100.0));
+    if (!m_z_offset_text)
+        return;
+    if (m_z_offset_typed) {
+        // The typed value stays until Enter sends it or the slider moves.
+        BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: the printer reports " << ticks / 100.0
+                                << " mm; the field keeps the typed '" << m_z_offset_text->GetValue().ToUTF8().data() << "'";
+        return;
+    }
+    m_z_offset_text->ChangeValue(wxString::Format("%.2f", ticks / 100.0));
+    set_z_offset_hint(wxEmptyString, false);
 }
 
 // ---------------------------------------------------------------------------

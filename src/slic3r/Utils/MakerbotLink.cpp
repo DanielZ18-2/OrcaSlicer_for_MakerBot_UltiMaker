@@ -36,6 +36,9 @@
 #include <wx/string.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <locale>
 #include <random>
 #include <string>
 #include <sstream>
@@ -376,6 +379,36 @@ bool crc_matches(const std::string& data, unsigned long long crc)
     uLong own = crc32(0L, Z_NULL, 0);
     own = crc32(own, reinterpret_cast<const Bytef*>(data.data()), static_cast<uInt>(data.size()));
     return (own & 0xffffffffULL) == (crc & 0xffffffffULL);
+}
+
+std::optional<double> parse_z_offset(const std::string& text, double limit)
+{
+    const size_t first = text.find_first_not_of(" \t");
+    if (first == std::string::npos)
+        return std::nullopt;
+    const size_t last = text.find_last_not_of(" \t");
+    std::string  number;
+    bool         digit = false, point = false;
+    for (size_t i = first; i <= last; ++i) {
+        const char c = text[i];
+        if (std::isdigit(static_cast<unsigned char>(c)))
+            digit = true;
+        else if ((c == '.' || c == ',') && !point)
+            point = true;
+        else if (!((c == '+' || c == '-') && i == first))
+            return std::nullopt;
+        number += c == ',' ? '.' : c;
+    }
+    if (!digit)
+        return std::nullopt;
+    // Read with the C locale: the user's locale may have a decimal comma.
+    std::istringstream in(number);
+    in.imbue(std::locale::classic());
+    double value = 0.;
+    in >> value;
+    if (in.fail() || std::fabs(value) > limit + 1e-9)
+        return std::nullopt;
+    return value;
 }
 
 } // namespace kaiten

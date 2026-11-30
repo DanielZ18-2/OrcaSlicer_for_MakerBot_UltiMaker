@@ -3,6 +3,7 @@
 // Print 4.10.1 and MakerBot Desktop 3.10 use them.
 #include <catch2/catch_test_macros.hpp>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -279,4 +280,46 @@ TEST_CASE("A log download stops at its limit", "[MakerbotLink]")
     CHECK_FALSE(kaiten::transfer_fits(limit - 10, 11, limit));
     CHECK_FALSE(kaiten::transfer_fits(limit + 1, 0, limit));
     CHECK_FALSE(kaiten::transfer_fits(0, -1, limit));
+}
+
+// The Z offset field of the device tab takes what a user types in either
+// number format, and nothing it would have to guess at.
+TEST_CASE("The Z offset field takes a decimal point or a decimal comma", "[MakerbotLink]")
+{
+    const auto value = [](const char *text) { return kaiten::parse_z_offset(text, 2.); };
+
+    SECTION("a point, a comma, a sign and spaces") {
+        REQUIRE(value("0.44"));
+        CHECK(*value("0.44") == 0.44);
+        REQUIRE(value("0,44"));
+        CHECK(*value("0,44") == 0.44);
+        REQUIRE(value(" -0,2 "));
+        CHECK(*value(" -0,2 ") == -0.2);
+        REQUIRE(value("+1"));
+        CHECK(*value("+1") == 1.);
+        REQUIRE(value(",5"));
+        CHECK(*value(",5") == 0.5);
+        REQUIRE(value("-2"));
+        CHECK(*value("-2") == -2.);
+    }
+    SECTION("text typed into the value, not over it") {
+        CHECK_FALSE(value("0.200.44"));
+        CHECK_FALSE(value("0,20,44"));
+        CHECK_FALSE(value("0.2 0"));
+    }
+    SECTION("no number") {
+        CHECK_FALSE(value(""));
+        CHECK_FALSE(value("  "));
+        CHECK_FALSE(value("-"));
+        CHECK_FALSE(value("."));
+        CHECK_FALSE(value("abc"));
+        CHECK_FALSE(value("1e1"));
+        CHECK_FALSE(value("0.4 mm"));
+    }
+    SECTION("beyond the range the printer reports") {
+        CHECK_FALSE(value("2.01"));
+        CHECK_FALSE(value("-3"));
+        REQUIRE(kaiten::parse_z_offset("3", 4.));
+        CHECK(*kaiten::parse_z_offset("3", 4.) == 3.);
+    }
 }
