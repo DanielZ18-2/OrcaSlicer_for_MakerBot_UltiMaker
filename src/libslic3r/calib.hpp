@@ -118,6 +118,19 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
 // Shells that together did not reach through the tile, as in the finest
 // profiles for a 0.2 mm nozzle, left it hollow.
 DynamicPrintConfig z_offset_patch_config();
+// Every patch of the Z offset test gets the volume of a first layer of
+// height h1, so a patch at height h is squeezed h1 / h times. The default
+// range spreads h1 by 0.06 mm, but never by more than 0.3 * h1 (at most 1.43
+// times), in three steps to each side. A range typed in may not start below
+// 0.6 * h1 (at most 1.67 times). The old fixed 0.08 mm squeezed a 0.20 mm
+// first layer 2.5 times, and a Z18 with a good offset stopped at once with a
+// filament jam.
+struct ZOffsetRange
+{
+    double start, end, step;
+};
+ZOffsetRange z_offset_default_range(double first_layer_height);
+inline double z_offset_min_start(double first_layer_height) { return 0.6 * first_layer_height; }
 
 enum FlowRatioCalibrationType {
     COMPLETE_CALIBRATION = 0,

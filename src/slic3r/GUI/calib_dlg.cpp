@@ -1155,6 +1155,19 @@ void Retraction_Test_Dlg::on_dpi_changed(const wxRect& suggested_rect) {
 // Z_Offset_Test_Dlg
 //
 
+namespace {
+// The first layer height of the process profile, 0.2 mm if it has none.
+double zoff_first_layer_height()
+{
+    double h1 = 0.2;
+    if (auto* preset_bundle = wxGetApp().preset_bundle)
+        if (const auto* opt = preset_bundle->prints.get_edited_preset().config.option<ConfigOptionFloat>("initial_layer_print_height"))
+            if (opt->value > 0.0)
+                h1 = opt->value;
+    return h1;
+}
+} // namespace
+
 Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* plater)
     : DPIDialog(parent, id, _L("Z offset"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE), m_plater(plater)
 {
@@ -1167,21 +1180,12 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
 
     // Defaults around the first layer height h1 of the process profile: the
     // middle of the range prints at h1, i.e. with the printer's current Z
-    // offset. Every patch gets the volume of h1, so a patch at height h is
-    // squeezed h1 / h times. The spread is 0.06 mm, but never more than
-    // 0.3 * h1, so the nearest patch stays at >= 0.7 * h1 (at most 1.43
-    // times). The old fixed 0.08 mm squeezed a 0.20 mm first layer 2.5 times,
-    // and a Z18 with a good offset stopped at once with a filament jam.
-    double h1 = 0.2;
-    if (auto* preset_bundle = wxGetApp().preset_bundle)
-        if (const auto* opt = preset_bundle->prints.get_edited_preset().config.option<ConfigOptionFloat>("initial_layer_print_height"))
-            if (opt->value > 0.0)
-                h1 = opt->value;
-    const double spread  = std::min(0.06, 0.3 * h1);
-    auto         rounded = [](double v) { return std::round(v * 1000.0) / 1000.0; };
-    const double start_h = rounded(h1 - spread);
-    const double end_h   = rounded(h1 + spread);
-    const double step_h  = rounded(spread / 3.0);
+    // offset (z_offset_default_range(), calib.hpp).
+    const double       h1      = zoff_first_layer_height();
+    const ZOffsetRange range   = z_offset_default_range(h1);
+    const double       start_h = range.start;
+    const double       end_h   = range.end;
+    const double       step_h  = range.step;
 
     wxString start_height_str = _L("Start layer height: ");
     wxString end_height_str   = _L("End layer height: ");
@@ -1302,9 +1306,15 @@ void Z_Offset_Test_Dlg::on_start(wxCommandEvent& event) {
     read_double = read_double && m_tiEnd->GetTextCtrl()->GetValue().ToDouble(&m_params.end);
     read_double = read_double && m_tiStep->GetTextCtrl()->GetValue().ToDouble(&m_params.step);
 
-    if (!read_double || m_params.start < 0.02 || m_params.step <= 0 || m_params.end < (m_params.start + m_params.step)) {
+    // A patch below 0.6 * h1 is squeezed more than 1.67 times (calib.hpp).
+    const double min_start = z_offset_min_start(zoff_first_layer_height());
+    if (!read_double || m_params.start < min_start - 1e-9 || m_params.step <= 0 || m_params.end < (m_params.start + m_params.step)) {
         MessageDialog msg_dlg(nullptr,
-            _L("Please input valid values:\nstart >= 0.02\nstep > 0\nend > start + step"),
+            wxString::Format(_L("Please input valid values:\nstart >= %s mm\nstep > 0\nend > start + step\n\n"
+                                "The start may not lie below 0.6 times the first layer height of the process "
+                                "profile: a patch closer to the bed is squeezed more than 1.67 times and can "
+                                "stop the printer with a filament jam."),
+                             wxString::FromDouble(min_start, std::llround(min_start * 1000.0) % 10 == 0 ? 2 : 3)),
             wxEmptyString, wxICON_WARNING | wxOK);
         msg_dlg.ShowModal();
         return;

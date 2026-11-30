@@ -1503,4 +1503,12 @@ DynamicPrintConfig z_offset_patch_config()
     return config;
 }
 
+ZOffsetRange z_offset_default_range(double first_layer_height)
+{
+    const double h1      = first_layer_height;
+    const double spread  = std::min(0.06, 0.3 * h1);
+    auto         rounded = [](double v) { return std::round(v * 1000.0) / 1000.0; };
+    return {rounded(h1 - spread), rounded(h1 + spread), rounded(spread / 3.0)};
+}
+
 } // namespace Slic3r

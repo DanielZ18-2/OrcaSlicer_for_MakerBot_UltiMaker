@@ -221,3 +221,21 @@ TEST_CASE("On a Z18 no travel of the Z offset test crosses a patch printed befor
         }
     }
 }
+
+// Every patch of the Z offset test gets the volume of a first layer of
+// height h1, so a patch at height h is squeezed h1 / h times. The default
+// range stays at or above 0.7 * h1, a range typed in at or above 0.6 * h1.
+TEST_CASE("The Z offset test squeezes no patch more than 1.67 times", "[Calib]")
+{
+    for (const double h1 : {0.1, 0.16, 0.2, 0.25, 0.3, 0.4}) {
+        CAPTURE(h1);
+        CHECK_THAT(z_offset_min_start(h1), Catch::Matchers::WithinAbs(0.6 * h1, 1e-12));
+        const ZOffsetRange range = z_offset_default_range(h1);
+        CHECK(range.start >= z_offset_min_start(h1));
+        CHECK(h1 / range.start <= 1.43 + 1e-3);
+        CHECK(range.step > 0.);
+        // Three steps to each side of h1.
+        CHECK_THAT(range.start + 3. * range.step, Catch::Matchers::WithinAbs(h1, 1e-3));
+        CHECK_THAT(range.start + 6. * range.step, Catch::Matchers::WithinAbs(range.end, 1e-3));
+    }
+}
