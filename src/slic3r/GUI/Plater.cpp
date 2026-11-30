@@ -19870,13 +19870,10 @@ void Plater::calib_z_offset(const Calib_Params& params)
     print_config->set_key_value("brim_type", new ConfigOptionEnum<BrimType>(btNoBrim));
     print_config->set_key_value("brim_width", new ConfigOptionFloat(0));
 
-    // Tiles thin and quick to print: 1 wall, real bottom/top shell, no infill.
-    for (ModelObject *obj : model().objects) {
-        obj->config.set_key_value("wall_loops", new ConfigOptionInt(1));
-        obj->config.set_key_value("top_shell_layers", new ConfigOptionInt(1));
-        obj->config.set_key_value("bottom_shell_layers", new ConfigOptionInt(1));
-        obj->config.set_key_value("sparse_infill_density", new ConfigOptionPercent(0));
-    }
+    // Tiles thin and quick to print, every layer solid (z_offset_patch_config()).
+    const DynamicPrintConfig patch_config = z_offset_patch_config();
+    for (ModelObject *obj : model().objects)
+        obj->config.apply(patch_config);
 
     std::vector<size_t> object_idxs;
     for (size_t i = 0; i < model().objects.size(); ++i)

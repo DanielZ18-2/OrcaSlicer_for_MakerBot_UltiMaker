@@ -147,3 +147,110 @@ TEST_CASE("The PA line test prints with the speed and extrusion of the filament 
     for (const Move &move : box)
         CHECK_THAT(move.e_per_mm, Catch::Matchers::WithinRel(e_per_mm, 0.005));
 }
+
+namespace {
+
+// The filament each layer extrudes, in mm3, in the order of the layers.
+std::vector<double> extruded_volume_per_layer(const std::string &gcode, double filament_diameter)
+{
+    const double        area = PI * filament_diameter * filament_diameter / 4.;
+    std::vector<double> layers;
+    std::istringstream  lines(gcode);
+    std::string         line;
+    bool                relative = false;
+    double              e        = 0.;
+    while (std::getline(lines, line)) {
+        if (line.rfind(";LAYER_CHANGE", 0) == 0) {
+            layers.push_back(0.);
+            continue;
+        }
+        if (line.rfind("M83", 0) == 0)
+            relative = true;
+        else if (line.rfind("M82", 0) == 0)
+            relative = false;
+        const bool g92 = line.rfind("G92 ", 0) == 0;
+        if (line.rfind("G1 ", 0) != 0 && !g92)
+            continue;
+        std::istringstream words(line.substr(0, line.find(';')));
+        std::string        word;
+        words >> word; // the command
+        bool   has_xy = false, has_e = false;
+        double ev     = 0.;
+        while (words >> word) {
+            if (word.size() < 2)
+                continue;
+            if (word[0] == 'X' || word[0] == 'Y')
+                has_xy = true;
+            else if (word[0] == 'E') {
+                ev    = std::stod(word.substr(1));
+                has_e = true;
+            }
+        }
+        if (g92) {
+            if (has_e)
+                e = ev;
+            continue;
+        }
+        const double de = has_e ? (relative ? ev : ev - e) : 0.;
+        if (has_e)
+            e = relative ? e + ev : ev;
+        if (has_xy && de > 0. && !layers.empty())
+            layers.back() += de * area;
+    }
+    return layers;
+}
+
+} // namespace
+
+// A tile of the Z offset test is 0.6 mm high: three layers at 0.2 mm, five at
+// 0.12 mm. A layer is solid where the top or bottom shell thickness reaches
+// it; where the two together stay thinner than the tile, the layers between
+// the shells are sparse infill. Every layer of a patch has to be full
+// whatever the shells of the profile, so the test turns them off. A full
+// layer extrudes about the volume of the tile at its height, a layer with its
+// wall alone a tenth of it.
+TEST_CASE("Every layer of a Z offset patch is solid", "[Calib]")
+{
+    const double layer_height = GENERATE(0.2, 0.12);
+    const bool   patch        = GENERATE(true, false);
+    CAPTURE(layer_height, patch);
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    config.set_deserialize_strict({
+        {"layer_height", layer_height},
+        {"initial_layer_print_height", layer_height},
+        {"top_shell_thickness", 0},
+        {"bottom_shell_thickness", 0},
+        {"skirt_loops", 0},
+        {"brim_type", "no_brim"},
+        {"enable_prime_tower", 0},
+    });
+    if (patch)
+        config.apply(z_offset_patch_config());
+    else
+        // The settings of the patches before: one wall, one bottom and one top
+        // layer, no sparse infill.
+        config.set_deserialize_strict({
+            {"wall_loops", 1},
+            {"bottom_shell_layers", 1},
+            {"top_shell_layers", 1},
+            {"sparse_infill_density", "0%"},
+        });
+    Print print;
+    Model model;
+    Test::init_print({make_cube(20., 20., z_offset_tile_height)}, print, model, config);
+    const double              diameter = config.option<ConfigOptionFloats>("filament_diameter")->get_at(0);
+    const std::vector<double> layers   = extruded_volume_per_layer(Test::gcode(print), diameter);
+    REQUIRE(layers.size() == size_t(std::lround(z_offset_tile_height / layer_height)));
+    const double full = 20. * 20. * layer_height;
+    if (patch) {
+        for (size_t i = 0; i < layers.size(); ++i) {
+            CAPTURE(i, layers[i]);
+            CHECK(layers[i] >= 0.8 * full);
+        }
+    } else {
+        // Without the settings of the patch a layer between the shells stays
+        // hollow: this check fails if the test no longer sees the difference.
+        CAPTURE(layers);
+        CHECK(*std::min_element(layers.begin(), layers.end()) < 0.8 * full);
+    }
+}

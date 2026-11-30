@@ -1489,4 +1489,18 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
     return plan;
 }
 
+DynamicPrintConfig z_offset_patch_config()
+{
+    DynamicPrintConfig config;
+    config.set_key_value("wall_loops", new ConfigOptionInt(1));
+    config.set_key_value("top_shell_layers", new ConfigOptionInt(1));
+    config.set_key_value("bottom_shell_layers", new ConfigOptionInt(2));
+    // A layer is solid infill while it lies within the bottom shell thickness
+    // above a bottom surface, given at least one bottom layer: a shell as
+    // thick as the tile makes every layer of it solid.
+    config.set_key_value("bottom_shell_thickness", new ConfigOptionFloat(z_offset_tile_height));
+    config.set_key_value("sparse_infill_density", new ConfigOptionPercent(0));
+    return config;
+}
+
 } // namespace Slic3r

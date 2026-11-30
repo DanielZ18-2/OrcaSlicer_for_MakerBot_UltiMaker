@@ -111,6 +111,13 @@ struct ZOffsetPlan
 // bed_origin and bed_size: the printable area of the plate. clearance: the
 // extruder clearance radius kept between the tiles of the row.
 ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double clearance, const Calib_Params &params);
+// The settings of every patch of the Z offset test: one wall, one top layer,
+// two bottom layers, no sparse infill and a bottom shell as thick as the
+// tile. Every layer above the first is solid infill, the top layer a top
+// surface, whatever the shells and the sparse infill pattern of the profile.
+// Shells that together did not reach through the tile, as in the finest
+// profiles for a 0.2 mm nozzle, left it hollow.
+DynamicPrintConfig z_offset_patch_config();
 
 enum FlowRatioCalibrationType {
     COMPLETE_CALIBRATION = 0,
