@@ -1,5 +1,6 @@
 #include "Moonraker.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <sstream>
 
@@ -145,17 +146,7 @@ bool Moonraker::get_storage(wxArrayString &storage_path, wxArrayString &storage_
     .on_complete([&](std::string body, unsigned) {
         BOOST_LOG_TRIVIAL(debug) << boost::format("%1%: /server/files/roots body: %2%") % name % body;
         try {
-            std::stringstream ss(body);
-            pt::ptree ptree;
-            pt::read_json(ss, ptree);
-            const auto result_node = ptree.get_child_optional("result");
-            if (!result_node)
-                return;
-            for (const auto &child : *result_node) {
-                const std::string &root = child.second.get<std::string>("name", "");
-                const std::string &perms = child.second.get<std::string>("permissions", "");
-                if (root.empty() || perms.find('w') == std::string::npos)
-                    continue;
+            for (const std::string &root : upload_roots(body)) {
                 storage_path.Add(wxString::FromUTF8(root));
                 storage_name.Add(wxString::FromUTF8(root));
                 got_any = true;
@@ -170,6 +161,30 @@ bool Moonraker::get_storage(wxArrayString &storage_path, wxArrayString &storage_
     .perform_sync();
 
     return got_any;
+}
+
+std::vector<std::string> Moonraker::upload_roots(const std::string &body)
+{
+    std::vector<std::string> roots;
+    std::stringstream ss(body);
+    pt::ptree ptree;
+    pt::read_json(ss, ptree);
+    const auto result_node = ptree.get_child_optional("result");
+    if (!result_node)
+        return roots;
+    for (const auto &child : *result_node) {
+        const std::string root  = child.second.get<std::string>("name", "");
+        const std::string perms = child.second.get<std::string>("permissions", "");
+        if (root.empty() || perms.find('w') == std::string::npos)
+            continue;
+        roots.push_back(root);
+    }
+    //ORCA: Moonraker lists the roots in its own order, "config" before "gcodes" on some printers.
+    //      An upload into "config" is no print: the printer refuses to start it.
+    const auto gcodes = std::find(roots.begin(), roots.end(), "gcodes");
+    if (gcodes != roots.end())
+        std::rotate(roots.begin(), gcodes, gcodes + 1);
+    return roots;
 }
 
 bool Moonraker::start_print(wxString &error_msg, const std::string &filename) const

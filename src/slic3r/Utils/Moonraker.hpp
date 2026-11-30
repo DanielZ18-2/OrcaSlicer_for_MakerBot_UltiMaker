@@ -2,6 +2,7 @@
 #define slic3r_Moonraker_hpp_
 
 #include <string>
+#include <vector>
 #include <wx/string.h>
 #include <wx/arrstr.h>
 
@@ -48,6 +49,10 @@ public:
     PrintHostPostUploadActions get_post_upload_actions() const override { return PrintHostPostUploadAction::StartPrint; }
     std::string get_host() const override { return m_host; }
     bool get_storage(wxArrayString &storage_path, wxArrayString &storage_name) const override;
+    // The roots of a /server/files/roots answer that take uploads, "gcodes"
+    // first: the send dialog preselects the first one, and Moonraker may list
+    // "config" before "gcodes".
+    static std::vector<std::string> upload_roots(const std::string &body);
     const std::string& get_apikey() const { return m_apikey; }
     const std::string& get_cafile() const { return m_cafile; }
 

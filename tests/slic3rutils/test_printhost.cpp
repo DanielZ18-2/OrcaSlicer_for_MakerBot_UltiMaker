@@ -18,6 +18,7 @@
 #include "libslic3r/LifecycleEvents.hpp"
 #include "slic3r/Utils/PrintHost.hpp"
 #include "slic3r/Utils/Flashforge.hpp"
+#include "slic3r/Utils/Moonraker.hpp"
 #include "slic3r/Utils/Http.hpp"
 
 using namespace Slic3r;
@@ -380,4 +381,39 @@ TEST_CASE("A successful upload finishes without an error", "[PrintHost][Lifecycl
     CHECK(run.errors.empty());
     CHECK(run.events == std::vector<LifecycleEvent>{LifecycleEvent::UploadStarted, LifecycleEvent::UploadFinished});
     CHECK(run.codes == std::vector<LifecycleEvtCode>{LifecycleEvtCode::Ok, LifecycleEvtCode::Ok});
+}
+
+// The send dialog preselects the first root get_storage() offers. Moonraker
+// lists its roots in its own order, and an upload into "config" does not print.
+TEST_CASE("Moonraker offers its gcodes root first for an upload", "[PrintHost]")
+{
+    SECTION("config listed before gcodes")
+    {
+        const std::string body = R"JSON({"result": [
+            {"name": "config", "path": "/home/pi/printer_data/config", "permissions": "rw"},
+            {"name": "logs", "path": "/home/pi/printer_data/logs", "permissions": "r"},
+            {"name": "gcodes", "path": "/home/pi/printer_data/gcodes", "permissions": "rw"},
+            {"name": "timelapse", "path": "/home/pi/timelapse", "permissions": "rw"}]})JSON";
+        CHECK(Moonraker::upload_roots(body) == std::vector<std::string>{"gcodes", "config", "timelapse"});
+    }
+    SECTION("without gcodes the order stays")
+    {
+        const std::string body = R"JSON({"result": [{"name": "config", "permissions": "rw"},
+                                                    {"name": "media", "permissions": "rwd"}]})JSON";
+        CHECK(Moonraker::upload_roots(body) == std::vector<std::string>{"config", "media"});
+    }
+    SECTION("a gcodes root without write permission takes no upload")
+    {
+        const std::string body = R"JSON({"result": [{"name": "config", "permissions": "rw"},
+                                                    {"name": "gcodes", "permissions": "r"}]})JSON";
+        CHECK(Moonraker::upload_roots(body) == std::vector<std::string>{"config"});
+    }
+    SECTION("an answer without a result")
+    {
+        CHECK(Moonraker::upload_roots(R"JSON({"error": {"code": 404, "message": "Not Found"}})JSON").empty());
+    }
+    SECTION("an answer that is no JSON throws; get_storage() catches it and offers no root")
+    {
+        CHECK_THROWS(Moonraker::upload_roots("<html>502 Bad Gateway</html>"));
+    }
 }
