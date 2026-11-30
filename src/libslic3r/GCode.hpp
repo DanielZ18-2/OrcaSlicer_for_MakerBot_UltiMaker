@@ -852,6 +852,9 @@ protected:
     float                               m_last_height{ 0.0f };
     float                               m_last_layer_z{ 0.0f };
     float                               m_max_layer_z{ 0.0f };
+    // The highest Z a layer printed at, z_offset and the shift of the Z offset
+    // test included; m_max_layer_z holds the nominal print_z.
+    float                               m_max_real_layer_z{ 0.0f };
     float                               m_last_width{ 0.0f };
     // Bedslinger mass model: cumulative printed mass at the previous layer change, used to derive
     // previous_layer_mass, the mass of the layer printed since then.

@@ -21,7 +21,9 @@
 
 #include <algorithm>
 #include <iterator>
+#include <limits>
 #include <map>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -585,6 +587,221 @@ TEST_CASE("A lift runs at most at the Z limit in the Birdwing toolpath", "[Maker
         CHECK_THAT(lifts[1].first, WithinAbs(1.6, 1e-6));
         CHECK_THAT(lifts[1].second, WithinAbs(1., 1e-9));    // F60 = 1 mm/s, below the limit
     }
+}
+
+namespace {
+
+// The end of a move and whether it extruded.
+struct PathPoint
+{
+    double x, y, z;
+    bool   extrudes;
+};
+
+// The moves of a G-code as written: absolute XYZ, E relative or absolute.
+std::vector<PathPoint> gcode_path_points(const std::string &gcode)
+{
+    std::vector<PathPoint> out;
+    std::istringstream     lines(gcode);
+    std::string            line;
+    bool                   relative = false;
+    double                 x = 0., y = 0., z = 0., e = 0.;
+    while (std::getline(lines, line)) {
+        if (line.rfind("M83", 0) == 0)
+            relative = true;
+        else if (line.rfind("M82", 0) == 0)
+            relative = false;
+        const bool g92 = line.rfind("G92 ", 0) == 0;
+        if (line.rfind("G1 ", 0) != 0 && line.rfind("G0 ", 0) != 0 && !g92)
+            continue;
+        std::istringstream words(line.substr(0, line.find(';')));
+        std::string        word;
+        words >> word; // the command
+        double nx = x, ny = y, nz = z, ev = 0.;
+        bool   has_e = false;
+        while (words >> word) {
+            if (word.size() < 2)
+                continue;
+            const double v = std::stod(word.substr(1));
+            switch (word[0]) {
+            case 'X': nx = v; break;
+            case 'Y': ny = v; break;
+            case 'Z': nz = v; break;
+            case 'E': ev = v; has_e = true; break;
+            default: break;
+            }
+        }
+        if (g92) {
+            if (has_e)
+                e = ev;
+            continue;
+        }
+        const double de = has_e ? (relative ? ev : ev - e) : 0.;
+        if (has_e)
+            e = relative ? e + ev : ev;
+        if (nx != x || ny != y || nz != z)
+            out.push_back({nx, ny, nz, de > 1e-9});
+        x = nx;
+        y = ny;
+        z = nz;
+    }
+    return out;
+}
+
+// The moves of a Birdwing toolpath. A restart extrudes in place.
+std::vector<PathPoint> toolpath_points(const std::string &json)
+{
+    std::vector<PathPoint> out;
+    for (const nlohmann::json &entry : nlohmann::json::parse(json)) {
+        const nlohmann::json &command = entry.at("command");
+        if (command.value("function", std::string()) != "move")
+            continue;
+        const nlohmann::json &p    = command.at("parameters");
+        const nlohmann::json &tags = command.at("tags");
+        const std::string     tag  = tags.empty() ? std::string() : tags.front().get<std::string>();
+        out.push_back({p.at("x").get<double>(), p.at("y").get<double>(), p.at("z").get<double>(),
+                       p.at("a").get<double>() > 1e-9 && tag != "Restart"});
+    }
+    return out;
+}
+
+// The objects of a sequential print, each the box of its extrusions, and the
+// lowest clearance a move without extrusion keeps over the top of an object
+// printed before the one it comes from, 1 mm around the object included.
+struct SequentialClearance
+{
+    size_t objects = 0;
+    double lowest  = std::numeric_limits<double>::max();
+};
+
+SequentialClearance sequential_clearance(const std::vector<PathPoint> &path)
+{
+    struct Box
+    {
+        double x0, y0, x1, y1, top;
+    };
+    std::vector<Box>    boxes;
+    SequentialClearance out;
+    for (size_t i = 1; i < path.size(); ++i) {
+        const PathPoint &p = path[i - 1];
+        const PathPoint &q = path[i];
+        if (q.extrudes) {
+            // An extrusion more than 5 mm off the object printed last begins the next one.
+            if (boxes.empty() || q.x < boxes.back().x0 - 5. || q.x > boxes.back().x1 + 5. ||
+                q.y < boxes.back().y0 - 5. || q.y > boxes.back().y1 + 5.)
+                boxes.push_back({q.x, q.y, q.x, q.y, q.z});
+            Box &b = boxes.back();
+            b.x0   = std::min({b.x0, p.x, q.x});
+            b.y0   = std::min({b.y0, p.y, q.y});
+            b.x1   = std::max({b.x1, p.x, q.x});
+            b.y1   = std::max({b.y1, p.y, q.y});
+            b.top  = std::max(b.top, q.z);
+            continue;
+        }
+        for (size_t j = 0; j + 1 < boxes.size(); ++j) {
+            const Box   &b  = boxes[j];
+            const double dx = q.x - p.x, dy = q.y - p.y;
+            double       t0 = 0., t1 = 1.;
+            bool         hit = true;
+            for (const auto &[pp, qq] : {std::pair<double, double>{-dx, p.x - (b.x0 - 1.)},
+                                         std::pair<double, double>{dx, b.x1 + 1. - p.x},
+                                         std::pair<double, double>{-dy, p.y - (b.y0 - 1.)},
+                                         std::pair<double, double>{dy, b.y1 + 1. - p.y}}) {
+                if (std::abs(pp) < 1e-12) {
+                    if (qq < 0.)
+                        hit = false;
+                } else if (pp < 0.)
+                    t0 = std::max(t0, qq / pp);
+                else
+                    t1 = std::min(t1, qq / pp);
+            }
+            if (!hit || t0 > t1)
+                continue;
+            // Straight moves: the lowest point over the box is at one end of the part above it.
+            const double z0 = p.z + (q.z - p.z) * t0;
+            const double z1 = p.z + (q.z - p.z) * t1;
+            out.lowest      = std::min(out.lowest, std::min(z0, z1) - b.top);
+        }
+    }
+    out.objects = boxes.size();
+    return out;
+}
+
+} // namespace
+
+// The Z offset test prints every patch at its own height, each a sequential
+// object, and on a Z18 the nozzle tore printed patches off on the way to the
+// next one. Between the patches it has to clear everything printed by at
+// least 1 mm: in the G-code and in the toolpath the printer runs. The second
+// patch is left of the first and the third right of it, so the travel to the
+// third crosses the first.
+TEST_CASE("Between the patches of the Z offset test the nozzle clears what is printed by 1 mm", "[MakerBotExport]")
+{
+    const DynamicPrintConfig config = makerbot_config({
+        {"gcode_flavor", "makerbot_birdwing"},
+        {"printable_area", "0x0,300x0,300x305,0x305"},
+        {"layer_height", 0.2},
+        {"initial_layer_print_height", 0.2},
+        {"print_sequence", "by object"},
+        {"gcode_label_objects", 1},
+        {"extruder_clearance_radius", 10},
+        {"z_hop", "0.4"},
+        {"z_hop_types", "Slope Lift"},
+        {"retraction_length", "0.5"},
+        {"retraction_minimum_travel", "2"},
+        {"wipe", "1"},
+        {"wipe_distance", "3"},
+        {"wall_loops", 1},
+        {"top_shell_layers", 1},
+        {"bottom_shell_layers", 1},
+        {"sparse_infill_density", "0%"},
+        {"skirt_loops", 0},
+        {"brim_type", "no_brim"},
+        {"enable_prime_tower", 0},
+    });
+    Model        model;
+    const double xs[] = {100., 40., 160.};
+    for (int i = 0; i < 3; ++i) {
+        ModelObject *object = model.add_object();
+        object->name        = "z_offset_tile_" + std::to_string(3 - i);
+        object->add_volume(make_cube(20., 20., 0.6));
+        object->add_instance();
+        object->instances.front()->set_offset(Vec3d(xs[i], 140., 0.));
+        object->ensure_on_bed();
+    }
+    Print print;
+    for (ModelObject *object : model.objects)
+        print.auto_assign_extruders(object);
+    print.apply(model, config);
+    print.validate();
+    print.set_status_silent();
+    Calib_Params params;
+    params.mode  = CalibMode::Calib_Z_offset;
+    params.start = 0.14;
+    params.end   = 0.26;
+    params.step  = 0.06;
+    print.set_calib_params(params);
+    const std::string gcode = Test::gcode(print);
+    REQUIRE_FALSE(gcode.empty());
+
+    const SequentialClearance written = sequential_clearance(gcode_path_points(gcode));
+    CHECK(written.objects >= 3);
+    REQUIRE(written.lowest < std::numeric_limits<double>::max()); // the travel does cross the first patch
+    CHECK(written.lowest >= 1. - 1e-6);
+
+    ScopedTemporaryDir dir;
+    const std::string  gcode_path = (dir.path() / "zoff.gcode").string();
+    {
+        boost::nowide::ofstream out(gcode_path);
+        out << gcode;
+    }
+    std::string       error;
+    const std::string json = gcode_to_birdwing_jsontoolpath(gcode_path, BirdwingBuildVolume{}, 0.2, error);
+    REQUIRE(error.empty());
+    const SequentialClearance runs = sequential_clearance(toolpath_points(json));
+    CHECK(runs.objects >= 3);
+    REQUIRE(runs.lowest < std::numeric_limits<double>::max());
+    CHECK(runs.lowest >= 1. - 1e-6);
 }
 
 // A printer with one extruder cannot change to a second one. The export
