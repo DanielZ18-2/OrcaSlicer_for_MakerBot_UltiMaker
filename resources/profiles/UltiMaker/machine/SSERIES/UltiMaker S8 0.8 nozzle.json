@@ -112,8 +112,8 @@
 		"6.5"
 	],
 	"retract_length_toolchange": [
-		"16",
-		"16"
+		"16.5",
+		"16.5"
 	],
 	"deretraction_speed": [
 		"15",
