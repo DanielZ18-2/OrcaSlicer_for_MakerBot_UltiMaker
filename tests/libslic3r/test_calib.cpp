@@ -15,6 +15,7 @@
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/Polygon.hpp"
+#include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Geometry/ConvexHull.hpp"
 
 using namespace Slic3r;
@@ -150,6 +151,15 @@ Polygon scaled_rectangle(const Vec2d &min, const Vec2d &max)
                     Point::new_scale(max.x(), max.y()), Point::new_scale(min.x(), max.y())});
 }
 
+// Every straight travel from a flag, its box from min to max, to the target
+// lies in this hull.
+Polygon travel_hull(const Vec2d &flag_min, const Vec2d &flag_max, const Vec2d &target)
+{
+    return Geometry::convex_hull(Points{Point::new_scale(flag_min.x(), flag_min.y()), Point::new_scale(flag_max.x(), flag_min.y()),
+                                        Point::new_scale(flag_max.x(), flag_max.y()), Point::new_scale(flag_min.x(), flag_max.y()),
+                                        Point::new_scale(target.x(), target.y())});
+}
+
 } // namespace
 
 TEST_CASE("The Z offset test prints the row first and then each corner from its highest patch", "[Calib]")
@@ -198,6 +208,14 @@ TEST_CASE("The Z offset test prints the row first and then each corner from its 
 // the row; tests/fff_print/test_makerbot_export.cpp checks the lift there.
 TEST_CASE("On a Z18 no travel of the Z offset test crosses a patch printed before it", "[Calib]")
 {
+    // The check itself: a travel that passes beside a patch misses it, even
+    // where its hull reaches past the patch on both sides in x, and one that
+    // runs through the patch hits it. Geometry::convex_polygons_intersect()
+    // takes the first pair for crossing, intersection() does not.
+    const Polygon patch = scaled_rectangle(Vec2d(40., 0.), Vec2d(60., 20.));
+    CHECK(intersection(travel_hull(Vec2d(0., 30.), Vec2d(10., 40.), Vec2d(100., 45.)), patch).empty());
+    CHECK_FALSE(intersection(travel_hull(Vec2d(0., 5.), Vec2d(10., 15.), Vec2d(100., 10.)), patch).empty());
+
     const ZOffsetPlan plan = z18_z_offset_plan();
     REQUIRE(plan.patches.size() == 19);
 
@@ -208,16 +226,11 @@ TEST_CASE("On a Z18 no travel of the Z offset test crosses a patch printed befor
         const Vec2d         flag_min(from.pos.x() + flag.min.x(), from.pos.y() + flag.min.y());
         const Vec2d         flag_max(from.pos.x() + flag.max.x(), from.pos.y() + flag.max.y());
         const Vec2d         target = z_offset_footprint(plan, to).center();
-        // Every straight travel from the flag to the target lies in this hull.
-        const Polygon reach = Geometry::convex_hull(Points{
-            Point::new_scale(flag_min.x(), flag_min.y()), Point::new_scale(flag_max.x(), flag_min.y()),
-            Point::new_scale(flag_max.x(), flag_max.y()), Point::new_scale(flag_min.x(), flag_max.y()),
-            Point::new_scale(target.x(), target.y())});
+        const Polygon       reach  = travel_hull(flag_min, flag_max, target);
         for (size_t j = 0; j < i; ++j) {
             const BoundingBoxf printed = z_offset_footprint(plan, plan.patches[j]);
             CAPTURE(from.name, to.name, plan.patches[j].name);
-            CHECK_FALSE(Geometry::convex_polygons_intersect(
-                reach, scaled_rectangle(printed.min - Vec2d(2., 2.), printed.max + Vec2d(2., 2.))));
+            CHECK(intersection(reach, scaled_rectangle(printed.min - Vec2d(2., 2.), printed.max + Vec2d(2., 2.))).empty());
         }
     }
 }
