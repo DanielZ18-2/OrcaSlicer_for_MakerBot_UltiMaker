@@ -32,6 +32,7 @@
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <thread>
 #include <fstream>
@@ -593,6 +594,15 @@ public:
           m_on_result(std::move(on_result)), m_clear_plate_after(clear_plate_after)
     {}
 
+    // A rebuild of the device tab or Orca closing empties the queue
+    // (BoostThreadWorker::cancel_all): a job dropped before it ran says so.
+    ~KaitenActionJob() override
+    {
+        if (!m_ran)
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: " << label()
+                                    << " dropped before it ran (device tab rebuilt or closed)";
+    }
+
     // Reads: every answer goes to on_results, a call that fails leaves null.
     void set_on_results(std::function<void(const std::vector<nlohmann::json>&)> on_results)
     {
@@ -616,6 +626,7 @@ public:
     }
 
     void process(Ctl& /*ctl*/) override {
+        m_ran = true;
         auto* mb = dynamic_cast<MakerbotLink*>(m_host.get());
         if (!mb) { m_error = "Active printer is not a MakerbotLink host."; return; }
 
@@ -666,7 +677,14 @@ public:
 
     void finalize(bool canceled, std::exception_ptr& eptr) override {
         eptr = nullptr;
-        if (canceled || !m_panel) return;
+        if (canceled) {
+            // No dialog then, the panel may be on its way out; the log says
+            // how far the job came.
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: " << label() << " cancelled (device tab rebuilt or closed)"
+                                    << (m_ok ? ", the printer had answered OK" : "");
+            return;
+        }
+        if (!m_panel) return;
         // A job of the printer shown before the last UI rebuild: its session
         // belongs to that printer and must not come back to this panel.
         if (m_generation != m_panel->m_ui_generation) return;
@@ -707,10 +725,19 @@ public:
     }
 
 private:
+    // The button or the first call, for the log.
+    std::string label() const
+    {
+        if (!m_action.empty())
+            return "button '" + m_action + "'";
+        return "action '" + (m_requests.empty() ? m_method : m_requests.front().method) + "'";
+    }
+
     MakerbotDevicePanel*           m_panel;
     uint64_t                       m_generation = 0; // UI generation at the start
     std::unique_ptr<PrintHost>     m_host;
     std::shared_ptr<KaitenSession> m_session;
+    std::atomic<bool>              m_ran{false}; // process() started
     std::vector<kaiten::Request> m_requests;
     std::vector<nlohmann::json> m_responses; // the result of each call, null where one failed
     std::function<void(const std::vector<nlohmann::json>&)> m_on_results;
@@ -742,7 +769,15 @@ public:
         : m_panel(panel), m_generation(panel ? panel->m_ui_generation : 0), m_host(std::move(host)), m_session(std::move(session)), m_target(std::move(target))
     {}
 
+    ~KaitenLogsJob() override
+    {
+        if (!m_ran)
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: copying the printer logs dropped before it ran (device tab "
+                                       "rebuilt or closed)";
+    }
+
     void process(Ctl& ctl) override {
+        m_ran = true;
         auto* mb = dynamic_cast<MakerbotLink*>(m_host.get());
         if (!mb) { m_error = "Active printer is not a MakerbotLink host."; return; }
         if (!m_session || !m_session->is_open()) {
@@ -794,7 +829,13 @@ public:
 
     void finalize(bool canceled, std::exception_ptr& eptr) override {
         eptr = nullptr;
-        if (canceled || !m_panel) return;
+        if (canceled) {
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: copying the printer logs cancelled (device tab rebuilt or "
+                                       "closed): "
+                                    << (m_ok ? "saved to " + m_target : m_error);
+            return;
+        }
+        if (!m_panel) return;
         // A job of the printer shown before the last UI rebuild: its session
         // belongs to that printer and must not come back to this panel.
         if (m_generation != m_panel->m_ui_generation) return;
@@ -817,6 +858,7 @@ private:
     std::string                    m_target;
     std::string                    m_error;
     bool                           m_ok = false;
+    std::atomic<bool>              m_ran{false}; // process() started
 };
 
 // Dedicated job for the full print start (print -> put). Unlike
@@ -832,7 +874,15 @@ public:
           m_local_path(std::move(local_path))
     {}
 
+    ~KaitenPrintJob() override
+    {
+        if (!m_ran)
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: print+upload dropped before it ran (device tab rebuilt or "
+                                       "closed)";
+    }
+
     void process(Ctl& /*ctl*/) override {
+        m_ran = true;
         auto* mb = dynamic_cast<MakerbotLink*>(m_host.get());
         if (!mb) { m_error = "Active printer is not a MakerbotLink host."; return; }
         if (!m_session || !m_session->is_open()) {
@@ -850,7 +900,13 @@ public:
 
     void finalize(bool canceled, std::exception_ptr& eptr) override {
         eptr = nullptr;
-        if (canceled || !m_panel) return;
+        if (canceled) {
+            // The upload does not stop on a cancel: the print may have started.
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: print+upload -> " << (m_ok ? "OK" : "FAILED: " + m_error)
+                                    << " (device tab rebuilt or closed, no message shown)";
+            return;
+        }
+        if (!m_panel) return;
         // A job of the printer shown before the last UI rebuild: its session
         // belongs to that printer and must not come back to this panel.
         if (m_generation != m_panel->m_ui_generation) return;
@@ -875,6 +931,7 @@ private:
     std::string                    m_local_path;
     bool                           m_ok = false;
     std::string                    m_error;
+    std::atomic<bool>              m_ran{false}; // process() started
 };
 
 MakerbotDevicePanel::MakerbotDevicePanel(wxWindow* parent)
