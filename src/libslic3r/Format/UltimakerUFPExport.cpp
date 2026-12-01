@@ -45,7 +45,9 @@ struct GriffinSourceData
 {
     double first_layer_temp   = 215.0;
     double layer_height       = 0.20;
-    double filament_diameter  = 1.75;
+    // The first value of "; filament_diameter = ..." in the config block;
+    // 0 without the block (see sliced_filament_diameter()).
+    double filament_diameter  = 0.0;
     double filament_density   = 1.24;
     int    duration_s         = 0;
     int    num_layers         = 0;
@@ -268,6 +270,19 @@ static const char* generic_material_guid(const PrintConfig& config, size_t i)
     return nullptr;
 }
 
+// The diameter of the filament the E values of the G-code are lengths of:
+// the one the file's config block names, without that block the first
+// filament's of the print's configuration. Only a G-code without its totals
+// ("filament used [cm3]" and "[g]") needs it, as after a post-processing
+// script that strips the comments; a fixed 1.75 mm stood in for the missing
+// block before, 38 % of the 2.85 mm filament's cross section.
+static double sliced_filament_diameter(const PrintConfig& config, const GriffinSourceData& d)
+{
+    if (d.filament_diameter > 0.0)
+        return d.filament_diameter;
+    return config.filament_diameter.values.empty() ? 0.0 : config.filament_diameter.values.front();
+}
+
 // -- Griffin-Header (von libCharon zwingend verlangt) ------------------------
 //
 // Replaces the earlier placeholder implementation, never called here,
@@ -347,7 +362,7 @@ static std::string build_griffin_header(
             if (!v->values.empty()) nozzle_d = v->values;
 
     const double volume_used_mm3 =
-        3.14159265358979323846 * std::pow(d.filament_diameter / 2.0, 2) * d.total_filament_mm;
+        3.14159265358979323846 * std::pow(sliced_filament_diameter(config, d) / 2.0, 2) * d.total_filament_mm;
 
     std::ostringstream hdr;
     hdr.imbue(std::locale::classic()); // numbers ALWAYS in dot format - see GCodeArchiveUtils.hpp
@@ -626,7 +641,7 @@ std::string pack_to_archive(const std::string& gcode_path, const PrintConfig& co
     for (double c : data.cost) costs.push_back(c);
     if (lengths.empty()) lengths.push_back(data.total_filament_mm / 1000.0);
     if (weights.empty())
-        weights.push_back(extrusion_mass_g(data.total_filament_mm, data.filament_diameter, data.filament_density));
+        weights.push_back(extrusion_mass_g(data.total_filament_mm, sliced_filament_diameter(config, data), data.filament_density));
     nlohmann::json slicemeta;
     slicemeta["generator"]         = "OrcaSlicer";
     slicemeta["generator_version"] = SLIC3R_VERSION;

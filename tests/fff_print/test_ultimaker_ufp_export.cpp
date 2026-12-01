@@ -362,6 +362,41 @@ TEST_CASE("Only the UltiGCode flavor gets the UltiGCode head", "[UltimakerUFPExp
     CHECK(read_file(path) == gcode);
 }
 
+// Without the totals of the G-code (a post-processing script may strip its
+// comments), the header's volume and the slice metadata's weight come from
+// the extruded length, in the filament the file was sliced with: the one its
+// config block names, without the block the profile's.
+TEST_CASE("Without its totals a G-code is measured in the filament it was sliced with", "[UltimakerUFPExport]")
+{
+    const auto [source, config_block, diameter] = GENERATE(table<std::string, std::string, double>({
+        {"profile", "", 2.85},
+        {"config block", "; filament_diameter = 1.75,1.75\n", 1.75},
+    }));
+    DYNAMIC_SECTION("filament diameter from the " << source) {
+        ScopedTemporaryDir dir;
+        const std::string  path = (dir.path() / "lines.gcode").string();
+        {
+            boost::nowide::ofstream f(path, std::ios::binary);
+            // 200 mm of filament in relative E, without "filament used" lines.
+            f << "M83\nG1 X10 Y10 Z0.2 F3000\nG1 X60 Y10 E100\nG1 X60 Y60 E100\n" << config_block;
+        }
+        PrintConfig config;
+        config.set_deserialize_strict("gcode_flavor", "griffin");
+        config.set_deserialize_strict("filament_diameter", "2.85");
+
+        const std::map<std::string, std::string> entries =
+            Test::zip_entries(UltimakerUFPExport::pack_to_archive(path, config));
+        const double area_mm2 = 3.14159265358979323846 * diameter * diameter / 4.;
+        CHECK_THAT(header_number(griffin_header(entries), "EXTRUDER_TRAIN.0.MATERIAL.VOLUME_USED"),
+                   WithinAbs(200. * area_mm2, 0.01));
+        REQUIRE(entries.count("/Cura/slicemetadata.json") == 1);
+        const nlohmann::json slicemetadata = nlohmann::json::parse(entries.at("/Cura/slicemetadata.json"));
+        // 20 cm of filament at the export's density of 1.24 g/cm3.
+        CHECK_THAT(slicemetadata.at("material").at("weight").at(0).get<double>(),
+                   WithinAbs(20. * area_mm2 / 100. * 1.24, 1e-6));
+    }
+}
+
 // The G-code export pins its numeric locale to "C". The export step runs
 // after it in the numeric locale of the calling thread -- in the GUI the
 // user's, often with a decimal comma.
