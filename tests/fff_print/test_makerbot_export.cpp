@@ -667,7 +667,7 @@ std::vector<PathPoint> toolpath_points(const std::string &json)
 
 // The objects of a sequential print, each the box of its extrusions, and the
 // lowest clearance a move without extrusion keeps over the top of an object
-// printed before the one it comes from, 1 mm around the object included.
+// printed before the one it comes from, 3 mm around the object included.
 struct SequentialClearance
 {
     size_t objects = 0;
@@ -686,6 +686,7 @@ SequentialClearance sequential_clearance(const std::vector<PathPoint> &path, dou
     {
         double x0, y0, x1, y1, top;
     };
+    const double        margin = 3.;
     std::vector<Box>    boxes;
     SequentialClearance out;
     for (size_t i = 1; i < path.size(); ++i) {
@@ -707,10 +708,10 @@ SequentialClearance sequential_clearance(const std::vector<PathPoint> &path, dou
             const double dx = q.x - p.x, dy = q.y - p.y;
             double       t0 = 0., t1 = 1.;
             bool         hit = true;
-            for (const auto &[pp, qq] : {std::pair<double, double>{-dx, p.x - (b.x0 - 1.)},
-                                         std::pair<double, double>{dx, b.x1 + 1. - p.x},
-                                         std::pair<double, double>{-dy, p.y - (b.y0 - 1.)},
-                                         std::pair<double, double>{dy, b.y1 + 1. - p.y}}) {
+            for (const auto &[pp, qq] : {std::pair<double, double>{-dx, p.x - (b.x0 - margin)},
+                                         std::pair<double, double>{dx, b.x1 + margin - p.x},
+                                         std::pair<double, double>{-dy, p.y - (b.y0 - margin)},
+                                         std::pair<double, double>{dy, b.y1 + margin - p.y}}) {
                 if (std::abs(pp) < 1e-12) {
                     if (qq < 0.)
                         hit = false;
@@ -849,10 +850,11 @@ TEST_CASE("Between the patches of the Z offset test the nozzle clears what is pr
 // each bed: in the G-code and, where the printer gets one, in the toolpath.
 // Where the travel runs over the last tile of the row (Method, Sketch), the
 // test also requires the crossing, so that it cannot pass on a layout without
-// one. On the Sketch Sprint the right-hand groups overlap that tile by 2 mm
-// only, and the travel passes beside it. On the Sketch the travel reaches
-// only about 0.3 mm into the 1 mm margin around that tile: should the
-// crossing check fail there, the layout has moved, not the lift.
+// one. Wherever the patch it leaves ends its last layer, the travel passes
+// at most about 0.3 mm (Method) or 0.7 mm (Sketch) from the extrusions of
+// that tile, well inside the 3 mm the check reaches around it. On the Sketch
+// Sprint it passes about 2.5 to 7.5 mm beside them, and the crossing is not
+// required there.
 TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patches by 1 mm", "[MakerBotExport]")
 {
     const auto [printer, flavor, area, width, depth, toolpath, crosses] =
