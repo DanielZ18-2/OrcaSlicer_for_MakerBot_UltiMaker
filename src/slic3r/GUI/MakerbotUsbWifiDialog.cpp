@@ -35,6 +35,7 @@ namespace {
 
 constexpr int HANDSHAKE_WAIT_S   = 90;     // printer still booting
 constexpr int CONNECT_TIMEOUT_MS = 180000; // kaiten: up to 120 s D-Bus connect, then waits for the state
+constexpr int SHORT_CALL_MS      = 10000;  // network_state, wifi_enable, get_authorized
 constexpr int IP_WAIT_S          = 30;
 
 std::string json_str(const json& j, const char* key)
@@ -525,7 +526,7 @@ void MakerbotUsbWifiDialog::open_device(size_t index)
         // Wi-Fi may still be starting on the printer (D-Bus not ready yet).
         KaitenNetworkState st;
         for (int waited = 0; waited <= 60 && *alive; waited += 2) {
-            if (session->call("network_state", json::object(), resp, err, 10000) && resp.contains("result") &&
+            if (session->call("network_state", json::object(), resp, err, SHORT_CALL_MS) && resp.contains("result") &&
                 kaiten_parse_network_state(resp["result"], st) && st.wifi != "initializing")
                 break;
             if (!session->alive() || !pause_while_alive(alive, 2000))
@@ -535,7 +536,7 @@ void MakerbotUsbWifiDialog::open_device(size_t index)
         // printer answers get_authorized on this channel. Verified by step T6
         // of the Z18_1 setup package; until then a failure changes nothing.
         KaitenAuthSummary auth;
-        const bool can_pair = session->alive() && session->call("get_authorized", json::object(), resp, err, 10000) &&
+        const bool can_pair = session->alive() && session->call("get_authorized", json::object(), resp, err, SHORT_CALL_MS) &&
                               resp.contains("result") && kaiten_parse_authorized(resp["result"], auth);
         post_ui(alive, [this, session, iserial, name, st, can_pair] {
             m_session      = session;
@@ -578,10 +579,10 @@ void MakerbotUsbWifiDialog::enable_wifi()
         json resp;
         std::string err;
         bool on = false;
-        if (session->call("wifi_enable", json::object(), resp, err, 10000) && kaiten_response_error_code(resp) == 0) {
+        if (session->call("wifi_enable", json::object(), resp, err, SHORT_CALL_MS) && kaiten_response_error_code(resp) == 0) {
             KaitenNetworkState st;
             for (int waited = 0; waited <= 30 && *alive; waited += 2) {
-                if (session->call("network_state", json::object(), resp, err, 10000) && resp.contains("result") &&
+                if (session->call("network_state", json::object(), resp, err, SHORT_CALL_MS) && resp.contains("result") &&
                     kaiten_parse_network_state(resp["result"], st) && st.wifi == "enabled") {
                     on = true;
                     break;
@@ -632,7 +633,7 @@ void MakerbotUsbWifiDialog::scan_networks()
         std::string err;
         int code = -1;
         for (int attempt = 0; attempt < 3 && *alive; ++attempt) {
-            if (!session->call("wifi_scan", json::array({ true }), resp, err, 30000))
+            if (!session->call("wifi_scan", json::array({ true }), resp, err, KAITEN_WIFI_SCAN_TIMEOUT_MS))
                 break;
             code = kaiten_response_error_code(resp);
             if (code != 99) // 99: D-Bus not ready yet, or the radio is being switched
@@ -644,7 +645,7 @@ void MakerbotUsbWifiDialog::scan_networks()
         if (code == 0)
             nets = kaiten_parse_wifi_scan(resp["result"]);
         KaitenNetworkState st;
-        if (code == 0 && session->call("network_state", json::object(), resp, err, 10000) && resp.contains("result"))
+        if (code == 0 && session->call("network_state", json::object(), resp, err, SHORT_CALL_MS) && resp.contains("result"))
             kaiten_parse_network_state(resp["result"], st);
         const json scan_resp = resp;
         post_ui(alive, [this, nets, code, err, st, scan_resp] {
@@ -714,7 +715,8 @@ void MakerbotUsbWifiDialog::connect_selected()
         auto report_scan_failure = [&] {
             const std::string why = scan_error;
             post_ui(alive, [this, why] {
-                set_status(why == "timeout" ? wxString::Format(_L("The printer did not answer within %d seconds."), 30)
+                set_status(why == "timeout" ? wxString::Format(_L("The printer did not answer within %d seconds."),
+                                                               KAITEN_WIFI_SCAN_TIMEOUT_MS / 1000)
                                             : wxString::Format(_L("Error: %s"), from_u8(why)), true);
             });
         };
@@ -773,7 +775,7 @@ void MakerbotUsbWifiDialog::connect_selected()
         for (int waited = 0; ip.empty() && waited < IP_WAIT_S && *alive; waited += 2) {
             if (!pause_while_alive(alive, 2000))
                 return;
-            if (session->call("network_state", json::object(), resp, err, 10000) && resp.contains("result") &&
+            if (session->call("network_state", json::object(), resp, err, SHORT_CALL_MS) && resp.contains("result") &&
                 kaiten_parse_network_state(resp["result"], st) && st.state == "wifi")
                 ip = st.ip;
         }

@@ -357,7 +357,7 @@ TEST_CASE("a Wi-Fi setup runs through the simulated printer", "[KaitenUsb]")
 
         // every request reached the printer in one piece, ASCII only
         for (const std::string& r : rig.fake->raw_requests) {
-            CHECK(r.size() % 512 != 0);
+            CHECK(r.size() % 64 != 0); // ends with a short packet at 64 and at 512 bytes
             for (unsigned char c : r)
                 CHECK(c < 0x80);
         }
@@ -450,7 +450,7 @@ TEST_CASE("a write timeout of one packet keeps the session", "[KaitenUsb]")
     CHECK(rig.fake->raw_requests.size() == 1);
 }
 
-TEST_CASE("a failed rescan is a USB error, not a missing network", "[KaitenUsb]")
+TEST_CASE("a failed rescan is a USB error and not a missing network", "[KaitenUsb]")
 {
     SessionRig  rig(0);
     std::string err;
@@ -692,7 +692,7 @@ TEST_CASE("KaitenUsb: Windows device paths", "[KaitenUsb]")
     CHECK_FALSE(parse_windows_path("", pid, tail));
 }
 
-TEST_CASE("pairing over USB: read-only pre-check, then add_local_auth", "[KaitenUsb][Security]")
+TEST_CASE("pairing over USB: read-only pre-check before add_local_auth", "[KaitenUsb][Security]")
 {
     std::string       why;
     const std::string secret = kaiten_make_client_secret();
