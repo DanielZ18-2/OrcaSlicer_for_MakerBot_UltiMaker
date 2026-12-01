@@ -421,6 +421,8 @@ set(lisbslic3r_sources
     PlaceholderParser.hpp
     Platform.cpp
     Platform.hpp
+    PlateSplit.cpp
+    PlateSplit.hpp
     PNGReadWrite.cpp
     PNGReadWrite.hpp
     Point.cpp
