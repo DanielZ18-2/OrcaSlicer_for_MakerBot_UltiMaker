@@ -5151,12 +5151,38 @@ msgstr "Die MakerBot-Datei wurde nicht geschrieben: %1%"
 msgid "This printer has one extruder, but the print changes to extruder %1% (T%2%). Assign filament 1 to all objects and parts, then slice again."
 msgstr "Dieser Drucker hat einen Extruder, der Druck wechselt aber auf Extruder %1% (T%2%). Weisen Sie allen Objekten und Teilen Filament 1 zu und slicen Sie erneut."
 
+msgid "the toolpath conversion failed"
+msgstr "die Umwandlung in den Werkzeugpfad ist fehlgeschlagen"
+
+#, boost-format
+msgid "could not write %1%"
+msgstr "%1% ließ sich nicht schreiben"
+
+#, boost-format
+msgid "could not read %1%"
+msgstr "%1% ließ sich nicht lesen"
+
+msgid "the printer profile has no usable printable area, so print.gcode cannot be moved to the machine origin"
+msgstr "das Druckerprofil hat keinen brauchbaren Druckbereich, daher lässt sich print.gcode nicht auf den Maschinenursprung verschieben"
+
 msgid "The G-code could not be renamed and was removed."
 msgstr "Der G-Code ließ sich nicht umbenennen und wurde gelöscht."
 
 #, boost-format
 msgid "The G-code was kept as %1%."
 msgstr "Der G-Code wurde als %1% behalten."
+
+#, boost-format
+msgid "could not stage the G-code %1%: %2%. %3%"
+msgstr "der G-Code %1% ließ sich nicht bereitstellen: %2%. %3%"
+
+#, boost-format
+msgid "packing failed for %1%. %2%"
+msgstr "das Packen von %1% ist fehlgeschlagen. %2%"
+
+#, boost-format
+msgid "packing failed for %1%"
+msgstr "das Packen von %1% ist fehlgeschlagen"
 
 #, boost-format
 msgid "This job uses extruder T%1%, but the MakerBot toolpath format supports two extruders (T0 and T1) only. A project file may have brought more filaments than this printer has extruders. Load the objects individually and assign filaments 1 and 2 only."
@@ -7991,6 +8017,47 @@ msgstr[0] "%d Prozess- oder Druckerprofil für Bambu-Lab-Drucker wurde ausgelass
 msgstr[1] "%d Prozess- oder Druckerprofile für Bambu-Lab-Drucker wurden ausgelassen: Ein allgemeiner Import übernimmt nur Filamentprofile."
 
 #, c-format, boost-format
+msgid "Made from presets of other programs (%d):"
+msgstr "Aus Profilen anderer Programme erstellt (%d):"
+
+#, boost-format
+msgid "%1%, from %2%: %3% value taken"
+msgid_plural "%1%, from %2%: %3% values taken"
+msgstr[0] "%1%, aus %2%: %3% Wert übernommen"
+msgstr[1] "%1%, aus %2%: %3% Werte übernommen"
+
+#, boost-format
+msgid "%1% from %2%"
+msgstr "%1% aus %2%"
+
+msgid "taken"
+msgstr "übernommen"
+
+msgid "converted, please check"
+msgstr "umgerechnet, bitte prüfen"
+
+msgid "left out, for a filament or printer preset"
+msgstr "ausgelassen, gehört in ein Filament- oder Druckerprofil"
+
+msgid "left out, Cura works them out from other settings"
+msgstr "ausgelassen, Cura berechnet sie aus anderen Einstellungen"
+
+msgid "left out, Cura works other settings out from them, by printer"
+msgstr "ausgelassen, Cura leitet daraus je nach Drucker andere Einstellungen ab"
+
+msgid "left out, for a further extruder"
+msgstr "ausgelassen, für einen weiteren Extruder"
+
+msgid "left out, no unambiguous counterpart in Orca"
+msgstr "ausgelassen, kein eindeutiges Gegenstück in Orca"
+
+msgid "left out, no matching setting in Orca"
+msgstr "ausgelassen, keine passende Einstellung in Orca"
+
+msgid "left out, value not usable"
+msgstr "ausgelassen, Wert nicht verwendbar"
+
+#, c-format, boost-format
 msgid "Not imported (%d):"
 msgstr "Nicht importiert (%d):"
 
@@ -8030,8 +8097,8 @@ msgstr "Diese Profile erscheinen nur, solange ein solcher Drucker gewählt ist."
 msgid "Select profile to load:"
 msgstr "Wählen Sie das zu ladende Profil:"
 
-msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg"
-msgstr "Konfigurationsdateien (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg"
+msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
+msgstr "Konfigurationsdateien (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
 
 #, c-format, boost-format
 msgid "There is %d config imported. (Only non-system and compatible configs)"
@@ -8048,6 +8115,9 @@ msgstr ""
 
 msgid "Calibrate a general preset on your printer before relying on it."
 msgstr "Kalibrieren Sie ein allgemeines Profil an Ihrem Drucker, bevor Sie sich darauf verlassen."
+
+msgid "Check a preset converted from another program before printing with it."
+msgstr "Prüfen Sie ein aus einem anderen Programm übernommenes Profil, bevor Sie damit drucken."
 
 msgid "File is missing"
 msgstr "Datei fehlt"
@@ -10128,6 +10198,18 @@ msgid "The 3MF file version %s is newer than %s's version %s, we suggest to upgr
 msgstr "Die Version %s der 3MF ist neuer als die Version %s %s. Bitte Ihre Software aktualisieren."
 
 #, c-format, boost-format
+msgid "%s has objects in %d colour, and this printer holds one filament. Put the objects on one plate per colour?"
+msgid_plural "%s has objects in %d colours, and this printer holds one filament. Put the objects on one plate per colour?"
+msgstr[0] "%s hat Objekte in %d Farbe, und dieser Drucker fasst ein Filament. Die Objekte auf eine Platte je Farbe verteilen?"
+msgstr[1] "%s hat Objekte in %d Farben, und dieser Drucker fasst ein Filament. Die Objekte auf eine Platte je Farbe verteilen?"
+
+msgid "The filament list keeps the colours and filament presets of plate 1; for another plate, change them to what its name lists before slicing it."
+msgstr "Die Filamentliste behält Farben und Filamentprofile von Platte 1; ändern Sie sie für eine andere Platte vor dem Slicen auf das, was deren Name nennt."
+
+msgid "One plate per colour"
+msgstr "Eine Platte je Farbe"
+
+#, c-format, boost-format
 msgid "%s is set up for %d filaments, and this printer holds one. Everything is printed with filament 1; the file itself is not changed."
 msgstr "%s ist für %d Filamente eingerichtet, und dieser Drucker fasst eines. Alles wird mit Filament 1 gedruckt; die Datei selbst bleibt unverändert."
 
@@ -10216,6 +10298,16 @@ msgstr "Texturen werden den Filamenten zugeordnet"
 # AI Translated
 msgid "Texture Import Warning"
 msgstr "Warnung beim Texturimport"
+
+#, c-format, boost-format
+msgid "The objects of %s could not be put on their plates; check their filaments before printing."
+msgstr "Die Objekte von %s konnten nicht auf ihre Platten verteilt werden; prüfen Sie ihre Filamente vor dem Druck."
+
+#, c-format, boost-format
+msgid "%s was put on %d plate by colour. Load the filaments its name lists before printing it."
+msgid_plural "%s was put on %d plates by colour. Load the filaments each plate's name lists before printing it."
+msgstr[0] "%s wurde nach Farben auf %d Platte verteilt. Legen Sie vor dem Druck die Filamente ein, die ihr Name nennt."
+msgstr[1] "%s wurde nach Farben auf %d Platten verteilt. Legen Sie vor dem Druck einer Platte die Filamente ein, die ihr Name nennt."
 
 msgid "Load these files as a single object with multiple parts?\n"
 msgstr "Diese Dateien als ein einziges Objekt mit mehreren Teilen laden?\n"
@@ -10632,9 +10724,12 @@ msgstr "Feld 1 (das erste der Reihe) hat den kleinsten Abstand zwischen Düse un
 msgid "The tiles print from the highest to the lowest: tile 1, on the left, comes last."
 msgstr "Die Felder werden vom höchsten zum niedrigsten gedruckt: Feld 1 ganz links kommt zuletzt."
 
+msgid "A triangle next to tile 1 prints last; its tip points to the front of the bed."
+msgstr "Neben Feld 1 wird zuletzt ein Dreieck gedruckt; seine Spitze zeigt zur Vorderseite des Druckbetts."
+
 #, c-format, boost-format
-msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 by the bars on their flags. The corners print after the middle row, each from its highest patch to its lowest."
-msgstr "Nivellierungsprüfung: drei Felder in jeder Ecke des Druckbetts, %s / %s / %s mm, mit den Strichen auf ihren Fähnchen nummeriert 1 bis 3. Die Ecken werden nach der Mittelreihe gedruckt, jede vom höchsten zum niedrigsten Feld."
+msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 by the bars on their flags. The corners print after the middle row, the front ones first, each from its lowest patch to its highest."
+msgstr "Nivellierungsprüfung: drei Felder in jeder Ecke des Druckbetts, %s / %s / %s mm, mit den Strichen auf ihren Fähnchen nummeriert 1 bis 3. Die Ecken werden nach der Mittelreihe gedruckt, die vorderen zuerst, jede vom niedrigsten zum höchsten Feld."
 
 msgid "VFA test"
 msgstr "VFA-Test"
@@ -24865,8 +24960,11 @@ msgstr "Jedes Feld trägt ein Fähnchen mit seiner Höhe. Wählen Sie das Feld m
 msgid "On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = current Z offset - (patch height - first layer height)."
 msgstr "Bei einem MakerBot bringt ein größerer Z-Offset die Düse näher ans Druckbett: neuer Z-Offset = aktueller Z-Offset - (Feldhöhe - Höhe der ersten Schicht)."
 
-msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by 1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. The corners print after the middle row, each from its highest patch to its lowest; a filament jam in a corner leaves the middle row valid."
-msgstr "Mit den Eckfeldern bekommt jede Ecke des Druckbetts drei weitere Felder, mit 1 bis 3 Strichen auf dem Fähnchen nummeriert, 1 ist das niedrigste. Bewerten Sie jede Ecke für sich: Neigung = Höhe ihres besten Felds - Höhe des besten Felds der Mittelreihe; eine positive Neigung heißt, dass das Druckbett dort näher an der Düse liegt. Ist die Neigung einer Ecke mindestens so groß wie der Höhenschritt zwischen ihren Feldern, nivellieren Sie das Druckbett, wiederholen Sie den Test und ändern Sie erst dann den Z-Offset. Die Ecken werden nach der Mittelreihe gedruckt, jede vom höchsten zum niedrigsten Feld; ein Filamentstau in einer Ecke lässt die Mittelreihe gültig."
+msgid "If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the height of the highest patch. Its tip points to the front of the bed: the plate can be turned the right way by touch, without reading a flag."
+msgstr "Hat das Druckbett Platz dafür, wird neben Feld 1 nach allen Feldern ein flaches Dreieck gedruckt, in der Höhe des höchsten Felds. Seine Spitze zeigt zur Vorderseite des Druckbetts: So lässt sich die Platte durch Tasten richtig herum drehen, ohne ein Fähnchen zu lesen."
+
+msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by 1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. The corners print after the middle row, the front ones first and the back ones last, each from its lowest patch to its highest, so that a patch too far from the bed comes last in its corner. A filament jam in a corner leaves the middle row valid."
+msgstr "Mit den Eckfeldern bekommt jede Ecke des Druckbetts drei weitere Felder, mit 1 bis 3 Strichen auf dem Fähnchen nummeriert, 1 ist das niedrigste. Bewerten Sie jede Ecke für sich: Neigung = Höhe ihres besten Felds - Höhe des besten Felds der Mittelreihe; eine positive Neigung heißt, dass das Druckbett dort näher an der Düse liegt. Ist die Neigung einer Ecke mindestens so groß wie der Höhenschritt zwischen ihren Feldern, nivellieren Sie das Druckbett, wiederholen Sie den Test und ändern Sie erst dann den Z-Offset. Die Ecken werden nach der Mittelreihe gedruckt, die vorderen zuerst und die hinteren zuletzt, jede vom niedrigsten zum höchsten Feld, damit ein Feld, das zu weit vom Druckbett entfernt ist, in seiner Ecke zuletzt kommt. Ein Filamentstau in einer Ecke lässt die Mittelreihe gültig."
 
 #, c-format, boost-format
 msgid ""
@@ -38817,6 +38915,9 @@ msgstr ", heizt auf %d °C"
 msgid "Print"
 msgstr "aktuelle Platte drucken"
 
+msgid "The printer no longer offers this step. Nothing was sent."
+msgstr "Der Drucker bietet diesen Schritt nicht mehr an. Es wurde nichts gesendet."
+
 #, c-format, boost-format
 msgid "Command failed: %s"
 msgstr "Befehl fehlgeschlagen: %s"
@@ -39180,6 +39281,21 @@ msgstr "Keine Drucker gefunden. Netzwerk prüfen und erneut suchen."
 msgid "Found %d printer(s). Select one and click Select."
 msgstr "%d Drucker gefunden. Wählen Sie einen aus und klicken Sie auf „Auswählen“."
 
+#, c-format, boost-format
+msgid "The printer did not answer within %d seconds."
+msgstr "Der Drucker hat nicht innerhalb von %d Sekunden geantwortet."
+
+msgid "The USB connection to the printer was lost."
+msgstr "Die USB-Verbindung zum Drucker ist abgebrochen."
+
+#, c-format, boost-format
+msgid "Sending to the printer over USB failed and the connection was closed (%s). Click \"Search\" to connect again."
+msgstr "Das Senden an den Drucker über USB ist fehlgeschlagen, die Verbindung wurde geschlossen (%s). Klicken Sie auf \"Suche\", um erneut zu verbinden."
+
+#, c-format, boost-format
+msgid "Reading from the printer over USB keeps failing (%s). Check the USB cable, then click \"Search\" again."
+msgstr "Das Lesen vom Drucker über USB schlägt wiederholt fehl (%s). Prüfen Sie das USB-Kabel und klicken Sie dann erneut auf \"Suche\"."
+
 msgid "MakerBot: Set up Wi-Fi via USB"
 msgstr "MakerBot: WLAN über USB einrichten"
 
@@ -39279,9 +39395,6 @@ msgstr "Der USB-Dienst von MakerBot belegt den Drucker. Beenden Sie MakerBot Pri
 msgid "The printer is in use by another program, for example the printing system. Wait a moment and click \"Search\" again."
 msgstr "Der Drucker wird gerade von einem anderen Programm benutzt, zum Beispiel vom Drucksystem. Warten Sie einen Moment und klicken Sie erneut auf \"Suche\"."
 
-msgid "The USB connection to the printer was lost."
-msgstr "Die USB-Verbindung zum Drucker ist abgebrochen."
-
 msgid "This USB device does not offer the expected printer connection."
 msgstr "Dieses USB-Gerät bietet nicht die erwartete Druckerverbindung."
 
@@ -39349,10 +39462,6 @@ msgstr "Ein WLAN-Passwort hat 8 bis 63 Zeichen."
 #, c-format, boost-format
 msgid "Connecting the printer to \"%s\"... This can take up to 3 minutes."
 msgstr "Der Drucker wird mit \"%s\" verbunden... Das kann bis zu 3 Minuten dauern."
-
-#, c-format, boost-format
-msgid "The printer did not answer within %d seconds."
-msgstr "Der Drucker hat nicht innerhalb von %d Sekunden geantwortet."
 
 msgid "The printer cannot see this network right now. Bring the printer closer to the router or scan again."
 msgstr "Der Drucker sieht dieses Netz gerade nicht. Stellen Sie den Drucker näher an den Router oder suchen Sie erneut."
@@ -39437,6 +39546,19 @@ msgstr "Die Farben des Modells auch in die Filament-Slots des Druckers übernehm
 
 msgid "A slot whose colour you changed above keeps your colour."
 msgstr "Ein Slot, dessen Farbe Sie oben geändert haben, behält Ihre Farbe."
+
+#, c-format, boost-format
+msgid "Instead, put the objects on %d plate, none needing more than %d filaments"
+msgid_plural "Instead, put the objects on %d plates, none needing more than %d filaments"
+msgstr[0] "Stattdessen die Objekte auf %d Platte verteilen, keine braucht mehr als %d Filamente"
+msgstr[1] "Stattdessen die Objekte auf %d Platten verteilen, keine braucht mehr als %d Filamente"
+
+#, c-format, boost-format
+msgid "Plate %d: colours %s"
+msgstr "Platte %d: Farben %s"
+
+msgid "Each plate is printed on its own; its name lists the filaments to load."
+msgstr "Jede Platte wird für sich gedruckt; ihr Name nennt die einzulegenden Filamente."
 
 #: resources/data/hints.ini: [hint:Precise wall]
 msgid ""
@@ -39737,6 +39859,16 @@ msgid ""
 msgstr ""
 "Verwerfungen vermeiden\n"
 "Wussten Sie, dass beim Drucken von Materialien, die zu Verwerfungen neigen, wie z.B. ABS, durch eine entsprechende Erhöhung der Heizbetttemperatur die Wahrscheinlichkeit von Verwerfungen verringert werden kann?"
+
+#~ msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg"
+#~ msgstr "Konfigurationsdateien (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg"
+
+#, c-format, boost-format
+#~ msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 by the bars on their flags. The corners print after the middle row, each from its highest patch to its lowest."
+#~ msgstr "Nivellierungsprüfung: drei Felder in jeder Ecke des Druckbetts, %s / %s / %s mm, mit den Strichen auf ihren Fähnchen nummeriert 1 bis 3. Die Ecken werden nach der Mittelreihe gedruckt, jede vom höchsten zum niedrigsten Feld."
+
+#~ msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by 1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. The corners print after the middle row, each from its highest patch to its lowest; a filament jam in a corner leaves the middle row valid."
+#~ msgstr "Mit den Eckfeldern bekommt jede Ecke des Druckbetts drei weitere Felder, mit 1 bis 3 Strichen auf dem Fähnchen nummeriert, 1 ist das niedrigste. Bewerten Sie jede Ecke für sich: Neigung = Höhe ihres besten Felds - Höhe des besten Felds der Mittelreihe; eine positive Neigung heißt, dass das Druckbett dort näher an der Düse liegt. Ist die Neigung einer Ecke mindestens so groß wie der Höhenschritt zwischen ihren Feldern, nivellieren Sie das Druckbett, wiederholen Sie den Test und ändern Sie erst dann den Z-Offset. Die Ecken werden nach der Mittelreihe gedruckt, jede vom höchsten zum niedrigsten Feld; ein Filamentstau in einer Ecke lässt die Mittelreihe gültig."
 
 #, c-format, boost-format
 #~ msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 from left to right and by the bars on their flags. The highest patches print first."

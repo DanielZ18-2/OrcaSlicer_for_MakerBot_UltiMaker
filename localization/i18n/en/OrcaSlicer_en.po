@@ -4766,11 +4766,37 @@ msgstr ""
 msgid "This printer has one extruder, but the print changes to extruder %1% (T%2%). Assign filament 1 to all objects and parts, then slice again."
 msgstr ""
 
+msgid "the toolpath conversion failed"
+msgstr ""
+
+#, boost-format
+msgid "could not write %1%"
+msgstr ""
+
+#, boost-format
+msgid "could not read %1%"
+msgstr ""
+
+msgid "the printer profile has no usable printable area, so print.gcode cannot be moved to the machine origin"
+msgstr ""
+
 msgid "The G-code could not be renamed and was removed."
 msgstr ""
 
 #, boost-format
 msgid "The G-code was kept as %1%."
+msgstr ""
+
+#, boost-format
+msgid "could not stage the G-code %1%: %2%. %3%"
+msgstr ""
+
+#, boost-format
+msgid "packing failed for %1%. %2%"
+msgstr ""
+
+#, boost-format
+msgid "packing failed for %1%"
 msgstr ""
 
 #, boost-format
@@ -7307,6 +7333,47 @@ msgstr[0] ""
 msgstr[1] ""
 
 #, c-format, boost-format
+msgid "Made from presets of other programs (%d):"
+msgstr ""
+
+#, boost-format
+msgid "%1%, from %2%: %3% value taken"
+msgid_plural "%1%, from %2%: %3% values taken"
+msgstr[0] ""
+msgstr[1] ""
+
+#, boost-format
+msgid "%1% from %2%"
+msgstr ""
+
+msgid "taken"
+msgstr ""
+
+msgid "converted, please check"
+msgstr ""
+
+msgid "left out, for a filament or printer preset"
+msgstr ""
+
+msgid "left out, Cura works them out from other settings"
+msgstr ""
+
+msgid "left out, Cura works other settings out from them, by printer"
+msgstr ""
+
+msgid "left out, for a further extruder"
+msgstr ""
+
+msgid "left out, no unambiguous counterpart in Orca"
+msgstr ""
+
+msgid "left out, no matching setting in Orca"
+msgstr ""
+
+msgid "left out, value not usable"
+msgstr ""
+
+#, c-format, boost-format
 msgid "Not imported (%d):"
 msgstr ""
 
@@ -7346,7 +7413,7 @@ msgstr ""
 msgid "Select profile to load:"
 msgstr ""
 
-msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg"
+msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
 msgstr ""
 
 #, c-format, boost-format
@@ -7361,6 +7428,9 @@ msgid ""
 msgstr ""
 
 msgid "Calibrate a general preset on your printer before relying on it."
+msgstr ""
+
+msgid "Check a preset converted from another program before printing with it."
 msgstr ""
 
 msgid "File is missing"
@@ -9216,6 +9286,18 @@ msgid "The 3MF file version %s is newer than %s's version %s, we suggest to upgr
 msgstr ""
 
 #, c-format, boost-format
+msgid "%s has objects in %d colour, and this printer holds one filament. Put the objects on one plate per colour?"
+msgid_plural "%s has objects in %d colours, and this printer holds one filament. Put the objects on one plate per colour?"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The filament list keeps the colours and filament presets of plate 1; for another plate, change them to what its name lists before slicing it."
+msgstr ""
+
+msgid "One plate per colour"
+msgstr ""
+
+#, c-format, boost-format
 msgid "%s is set up for %d filaments, and this printer holds one. Everything is printed with filament 1; the file itself is not changed."
 msgstr ""
 
@@ -9293,6 +9375,16 @@ msgstr ""
 
 msgid "Texture Import Warning"
 msgstr ""
+
+#, c-format, boost-format
+msgid "The objects of %s could not be put on their plates; check their filaments before printing."
+msgstr ""
+
+#, c-format, boost-format
+msgid "%s was put on %d plate by colour. Load the filaments its name lists before printing it."
+msgid_plural "%s was put on %d plates by colour. Load the filaments each plate's name lists before printing it."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Load these files as a single object with multiple parts?\n"
 msgstr ""
@@ -9652,8 +9744,11 @@ msgstr ""
 msgid "The tiles print from the highest to the lowest: tile 1, on the left, comes last."
 msgstr ""
 
+msgid "A triangle next to tile 1 prints last; its tip points to the front of the bed."
+msgstr ""
+
 #, c-format, boost-format
-msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 by the bars on their flags. The corners print after the middle row, each from its highest patch to its lowest."
+msgid "Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 by the bars on their flags. The corners print after the middle row, the front ones first, each from its lowest patch to its highest."
 msgstr ""
 
 msgid "VFA test"
@@ -21870,7 +21965,10 @@ msgstr ""
 msgid "On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = current Z offset - (patch height - first layer height)."
 msgstr ""
 
-msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by 1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. The corners print after the middle row, each from its highest patch to its lowest; a filament jam in a corner leaves the middle row valid."
+msgid "If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the height of the highest patch. Its tip points to the front of the bed: the plate can be turned the right way by touch, without reading a flag."
+msgstr ""
+
+msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by 1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. The corners print after the middle row, the front ones first and the back ones last, each from its lowest patch to its highest, so that a patch too far from the bed comes last in its corner. A filament jam in a corner leaves the middle row valid."
 msgstr ""
 
 #, c-format, boost-format
@@ -32858,6 +32956,9 @@ msgstr ""
 msgid "Print"
 msgstr ""
 
+msgid "The printer no longer offers this step. Nothing was sent."
+msgstr ""
+
 #, c-format, boost-format
 msgid "Command failed: %s"
 msgstr ""
@@ -33199,6 +33300,21 @@ msgstr ""
 msgid "Found %d printer(s). Select one and click Select."
 msgstr ""
 
+#, c-format, boost-format
+msgid "The printer did not answer within %d seconds."
+msgstr ""
+
+msgid "The USB connection to the printer was lost."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Sending to the printer over USB failed and the connection was closed (%s). Click \"Search\" to connect again."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Reading from the printer over USB keeps failing (%s). Check the USB cable, then click \"Search\" again."
+msgstr ""
+
 msgid "MakerBot: Set up Wi-Fi via USB"
 msgstr ""
 
@@ -33298,9 +33414,6 @@ msgstr ""
 msgid "The printer is in use by another program, for example the printing system. Wait a moment and click \"Search\" again."
 msgstr ""
 
-msgid "The USB connection to the printer was lost."
-msgstr ""
-
 msgid "This USB device does not offer the expected printer connection."
 msgstr ""
 
@@ -33367,10 +33480,6 @@ msgstr ""
 
 #, c-format, boost-format
 msgid "Connecting the printer to \"%s\"... This can take up to 3 minutes."
-msgstr ""
-
-#, c-format, boost-format
-msgid "The printer did not answer within %d seconds."
 msgstr ""
 
 msgid "The printer cannot see this network right now. Bring the printer closer to the router or scan again."
@@ -33455,6 +33564,19 @@ msgid "Also take the model's colours over into the printer's filament slots"
 msgstr ""
 
 msgid "A slot whose colour you changed above keeps your colour."
+msgstr ""
+
+#, c-format, boost-format
+msgid "Instead, put the objects on %d plate, none needing more than %d filaments"
+msgid_plural "Instead, put the objects on %d plates, none needing more than %d filaments"
+msgstr[0] ""
+msgstr[1] ""
+
+#, c-format, boost-format
+msgid "Plate %d: colours %s"
+msgstr ""
+
+msgid "Each plate is printed on its own; its name lists the filaments to load."
 msgstr ""
 
 #: resources/data/hints.ini: [hint:Precise wall]
