@@ -1268,7 +1268,12 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
            "cause: cancel the print and find it before you repeat the test.") + " " +
         _L("On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = "
            "current Z offset - (patch height - first layer height).");
+    // Whether the bed has room for the orientation mark is decided when the
+    // test is laid out (z_offset_plan()); the sentence names the condition.
     auto hint = new wxStaticText(this, wxID_ANY, hint_text + "\n\n" +
+        _L("If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the "
+           "height of the highest patch. Its tip points to the front of the bed: the plate can be turned "
+           "the right way by touch, without reading a flag.") + "\n\n" +
         _L("With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by "
            "1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height "
            "of its best patch - height of the best patch in the middle row; a positive tilt means the bed is "

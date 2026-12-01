@@ -94,11 +94,21 @@ inline int    z_offset_flag_decimals(double value) { return std::llround(value *
 // The tiles of the Z offset test are this high: three layers of 0.2 mm.
 static constexpr double z_offset_tile_height = 0.6;
 
+// The orientation mark of the Z offset test: a flat triangle next to tile 1
+// of the row, left of it or in front of it, its tip toward the front of the
+// bed, so that the plate can be turned the right way by touch, without
+// reading a flag. An object of its own, named z_offset_mark_name, as high as
+// a tile. It prints after every patch, so that it takes no patch along if it
+// tears off, its first layer at the height of the highest tile of the row,
+// the one squeezed least. GCode shifts the Z offset of the mark by it.
+static constexpr const char *z_offset_mark_name = "z_offset_mark";
+inline double z_offset_mark_height(const Calib_Params &params) { return params.end; }
+
 // The Z offset test as it is laid out on a bed: a row of tiles, each with a
 // flag that shows its height, and, when asked for and when they fit, the
 // groups of the leveling check in the corners. The patches come in the order
 // they are created and printed: a sequential print takes the objects in the
-// order of the object list.
+// order of the object list. The orientation mark comes after all of them.
 struct ZOffsetPatch
 {
     std::string  name;   // GCode reads the height of the patch back from it
@@ -114,6 +124,8 @@ struct ZOffsetPlan
     Calib_Params              run;         // params with the step spread over the row
     std::vector<ZOffsetPatch> patches;
     bool                      corners = false;
+    TriangleMesh              mark;                     // the orientation mark; empty: no room for it
+    Vec2d                     mark_pos = Vec2d::Zero(); // front left corner of the box of the mark on the bed
 };
 // bed_origin and bed_size: the printable area of the plate. clearance: the
 // extruder clearance radius kept between the tiles of the row.
@@ -122,7 +134,7 @@ struct ZOffsetPlan
 // low layers of a patch print, that nozzle passes over whatever lies there.
 // The row runs from right to left, away from it, and the corner groups then
 // do so too. Where it would still come near a patch printed before, the
-// corner groups are left out.
+// corner groups are left out, and the orientation mark likewise.
 ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double clearance, const Calib_Params &params,
                           double idle_nozzle_left = 0.);
 // The settings of every patch of the Z offset test: one wall, one top layer,

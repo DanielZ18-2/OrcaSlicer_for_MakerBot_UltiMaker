@@ -6657,8 +6657,9 @@ DynamicConfig GCode::timelapse_gcode_config(const Print &print, coordf_t print_z
 // number in the object name (z_offset_tile_3 -> 2); for a name without one (an
 // object renamed by hand), from the object's position in print.objects(), the
 // order of the object list, counted from the back over the objects without
-// the corner prefix: Plater creates the tiles from the highest to the lowest,
-// and the corner patches of the leveling check after them. A corner patch
+// the corner prefix, the orientation mark left out: Plater creates the tiles
+// from the highest to the lowest, the corner patches of the leveling check
+// after them and the mark last. A corner patch
 // renamed without its prefix and its number therefore counts as a tile at the
 // back of the row: on its own it gets the height of tile 1.
 static int zoff_calib_name_index(const std::string &s)
@@ -6677,7 +6678,8 @@ static int zoff_calib_tile_index(const Print &print, const PrintObject &po, cons
     if (idx < 0) {
         int pos = -1, rows = 0;
         for (const PrintObject *o : print.objects()) {
-            if (o->model_object()->name.rfind(z_offset_corner_prefix, 0) == 0)
+            const std::string &other = o->model_object()->name;
+            if (other.rfind(z_offset_corner_prefix, 0) == 0 || other == z_offset_mark_name)
                 continue;
             if (o == &po)
                 pos = rows;
@@ -6693,10 +6695,13 @@ static double zoff_calib_shift(int tile_index, const Calib_Params &p, double nom
     return (p.start + tile_index * p.step) - nominal;
 }
 // The corner patches of the leveling check take their height from
-// z_offset_corner_height() (patch = last number in the name); every other
-// object is a tile of the middle row.
+// z_offset_corner_height() (patch = last number in the name), the orientation
+// mark from z_offset_mark_height(); every other object is a tile of the
+// middle row.
 static double zoff_calib_object_shift(const Print &print, const PrintObject &po, const std::string &name, double nominal)
 {
+    if (name == z_offset_mark_name)
+        return z_offset_mark_height(print.calib_params()) - nominal;
     if (name.rfind(z_offset_corner_prefix, 0) == 0) {
         const int patch = zoff_calib_name_index(name) + 1;
         return (patch >= 1 && patch <= 3) ? z_offset_corner_height(print.calib_params(), patch) - nominal : 0.0;

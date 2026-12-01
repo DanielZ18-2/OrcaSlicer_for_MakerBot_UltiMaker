@@ -19857,6 +19857,17 @@ void Plater::calib_z_offset(const Calib_Params& params)
         obj->instances[0]->set_offset(Vec3d(pt.pos.x(), pt.pos.y(), 0.0));
         obj->ensure_on_bed();
     }
+    // The orientation mark last: a sequential print takes the objects in the
+    // order of the object list, so it prints after every patch.
+    const bool with_mark = !plan.mark.empty();
+    if (with_mark) {
+        ModelObject *obj = model().add_object();
+        obj->name = z_offset_mark_name;
+        obj->add_volume(std::move(plan.mark));
+        obj->add_instance();
+        obj->instances[0]->set_offset(Vec3d(plan.mark_pos.x(), plan.mark_pos.y(), 0.0));
+        obj->ensure_on_bed();
+    }
     if (model().objects.empty()) {
         get_notification_manager()->push_notification(
             _u8L("Z offset calibration: could not build the test model."));
@@ -19896,7 +19907,9 @@ void Plater::calib_z_offset(const Calib_Params& params)
                 + _L("Tile 1 (first in the row) has the smallest nozzle-to-bed gap; the gap "
                      "grows toward the last tile. Pick the smoothest tile -- its position gives "
                      "the offset.") + " "
-                + _L("The tiles print from the highest to the lowest: tile 1, on the left, comes last.")));
+                + _L("The tiles print from the highest to the lowest: tile 1, on the left, comes last.")
+                + (with_mark ? " " + _L("A triangle next to tile 1 prints last; its tip points to the front of the bed.")
+                             : wxString())));
     if (plan.corners)
         get_notification_manager()->push_notification(into_u8(wxString::Format(
             _L("Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 "

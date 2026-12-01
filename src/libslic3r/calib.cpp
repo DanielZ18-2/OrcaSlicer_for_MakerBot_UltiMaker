@@ -1380,6 +1380,13 @@ static bool zoff_idle_nozzle_hits(const BoundingBoxf &box, const std::vector<Bou
     const BoundingBoxf swept(box.min - Vec2d(idle_nozzle_left + margin, margin), box.max + Vec2d(margin - idle_nozzle_left, margin));
     return std::any_of(printed.begin(), printed.end(), [&swept](const BoundingBoxf &other) { return swept.overlap(other); });
 }
+// The orientation mark: a triangle w wide and d deep with its tip at the
+// front (y = 0) in the middle, h high, closed and facing outward.
+static indexed_triangle_set zoff_mark_its(float w, float d, float h)
+{
+    return {{{0, 1, 2}, {3, 5, 4}, {0, 3, 4}, {0, 4, 1}, {0, 2, 5}, {0, 5, 3}, {1, 4, 5}, {1, 5, 2}},
+            {{0.f, d, 0.f}, {w, d, 0.f}, {w / 2.f, 0.f, 0.f}, {0.f, d, h}, {w, d, h}, {w / 2.f, 0.f, h}}};
+}
 } // namespace
 
 ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double clearance, const Calib_Params &params,
@@ -1522,6 +1529,43 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
             }
             if (!plan.corners)
                 patches.erase(patches.begin() + n, patches.end());
+        }
+    }
+
+    // The orientation mark (calib.hpp), the free gap of the row away from
+    // every patch. Left of tile 1, in the band of the tiles: as deep as a
+    // tile and as wide as one, or as the room up to the margin of the row.
+    // With less room than half a tile there and without the corner groups,
+    // in front of tile 1 instead, a tile wide and deep, behind the 25 mm in
+    // front kept clear of the prime line, as for the corner groups. It prints
+    // last; on the MakerBot beds the travel to it passes no patch
+    // (tests/libslic3r/test_calib.cpp). Where an idle second nozzle would come
+    // near a patch while the mark prints, there is no mark.
+    {
+        const double free_gap  = pitch - tile;
+        const double tile_1_x  = center_x - row_total / 2.0;
+        const double width     = std::min(tile, tile_1_x - free_gap - (plate_org.x() + margin));
+        double       row_front = center_y; // the flags reach out in front of the tiles
+        for (int k = 0; k < n; ++k)
+            row_front = std::min(row_front, patches[size_t(k)].pos.y() + patches[size_t(k)].flag.bounding_box().min.y());
+        if (width >= 0.5 * tile) {
+            plan.mark     = TriangleMesh(zoff_mark_its(float(width), float(tile), float(tile_h)));
+            plan.mark_pos = Vec2d(tile_1_x - free_gap - width, center_y);
+        } else if (!plan.corners && row_front - free_gap - tile >= plate_org.y() + 25.0) {
+            plan.mark     = TriangleMesh(zoff_mark_its(float(tile), float(tile), float(tile_h)));
+            plan.mark_pos = Vec2d(tile_1_x, row_front - free_gap - tile);
+        }
+        if (!plan.mark.empty()) {
+            const BoundingBoxf3       mesh = plan.mark.bounding_box();
+            const BoundingBoxf        box(plan.mark_pos + Vec2d(mesh.min.x(), mesh.min.y()),
+                                          plan.mark_pos + Vec2d(mesh.max.x(), mesh.max.y()));
+            std::vector<BoundingBoxf> printed;
+            for (const ZOffsetPatch &pt : patches)
+                printed.push_back(zoff_footprint(pt, tile));
+            if (zoff_idle_nozzle_hits(box, printed, idle_nozzle_left)) {
+                plan.mark     = TriangleMesh();
+                plan.mark_pos = Vec2d::Zero();
+            }
         }
     }
     return plan;

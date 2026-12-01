@@ -854,7 +854,8 @@ TEST_CASE("Between the patches of the Z offset test the nozzle clears what is pr
 // at most about 0.3 mm (Method) or 0.7 mm (Sketch) from the extrusions of
 // that tile, well inside the 3 mm the check reaches around it. On the Sketch
 // Sprint it passes about 2.5 to 7.5 mm beside them, and the crossing is not
-// required there.
+// required there. The orientation mark prints last, its first layer at the
+// height of the highest tile.
 TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patches by 1 mm", "[MakerBotExport]")
 {
     const auto [printer, flavor, area, width, depth, toolpath, crosses] =
@@ -899,7 +900,8 @@ TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patch
         // Without the corner groups the test would check the row alone.
         REQUIRE(plan.corners);
 
-        // The objects as Plater::calib_z_offset() creates them.
+        // The objects as Plater::calib_z_offset() creates them, the
+        // orientation mark last.
         Model              model;
         const TriangleMesh tile = make_cube(plan.tile, plan.tile, plan.tile_h);
         for (const ZOffsetPatch &patch : plan.patches) {
@@ -909,6 +911,15 @@ TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patch
             object->add_volume(patch.flag);
             object->add_instance();
             object->instances.front()->set_offset(Vec3d(patch.pos.x(), patch.pos.y(), 0.));
+            object->ensure_on_bed();
+        }
+        REQUIRE_FALSE(plan.mark.empty());
+        {
+            ModelObject *object = model.add_object();
+            object->name        = z_offset_mark_name;
+            object->add_volume(plan.mark);
+            object->add_instance();
+            object->instances.front()->set_offset(Vec3d(plan.mark_pos.x(), plan.mark_pos.y(), 0.));
             object->ensure_on_bed();
         }
         Print print;
@@ -921,9 +932,21 @@ TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patch
         const std::string gcode = Test::gcode(print);
         REQUIRE_FALSE(gcode.empty());
 
+        // The mark prints last, its first layer at the height of the highest tile.
+        const size_t mark_label = gcode.find("; printing object " + std::string(z_offset_mark_name));
+        REQUIRE(mark_label != std::string::npos);
+        CHECK(gcode.rfind("; printing object z_offset_tile_") < mark_label);
+        CHECK(gcode.rfind("; printing object " + std::string(z_offset_corner_prefix)) < mark_label);
+        const std::vector<PathPoint> path   = gcode_path_points(gcode);
+        const size_t                 before = gcode_path_points(gcode.substr(0, mark_label)).size();
+        REQUIRE(before <= path.size());
+        const auto mark_first = std::find_if(path.begin() + before, path.end(), [](const PathPoint &p) { return p.extrudes; });
+        REQUIRE(mark_first != path.end());
+        CHECK_THAT(mark_first->z, WithinAbs(z_offset_mark_height(plan.run), 1e-3));
+
         // Without a crossing the lowest clearance stays at its maximum.
-        const SequentialClearance written = sequential_clearance(gcode_path_points(gcode), config.opt_float("layer_height"));
-        CHECK(written.objects >= plan.patches.size());
+        const SequentialClearance written = sequential_clearance(path, config.opt_float("layer_height"));
+        CHECK(written.objects >= plan.patches.size() + 1);
         if (crosses)
             CHECK(written.lowest < std::numeric_limits<double>::max());
         CHECK(written.lowest >= 1. - 1e-6);
@@ -942,7 +965,7 @@ TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patch
                 gcode_to_birdwing_jsontoolpath(gcode_path, volume, 0.2, error, nullptr, flavor == "makerbot_lava");
             REQUIRE(error.empty());
             const SequentialClearance runs = sequential_clearance(toolpath_points(json), config.opt_float("layer_height"));
-            CHECK(runs.objects >= plan.patches.size());
+            CHECK(runs.objects >= plan.patches.size() + 1);
             if (crosses)
                 CHECK(runs.lowest < std::numeric_limits<double>::max());
             CHECK(runs.lowest >= 1. - 1e-6);

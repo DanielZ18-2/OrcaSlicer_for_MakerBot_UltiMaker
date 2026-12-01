@@ -146,6 +146,21 @@ BoundingBoxf z_offset_footprint(const ZOffsetPlan &plan, const ZOffsetPatch &pat
     return box;
 }
 
+// The box of the orientation mark on the bed.
+BoundingBoxf z_offset_mark_box(const ZOffsetPlan &plan)
+{
+    const BoundingBoxf3 mark = plan.mark.bounding_box();
+    return BoundingBoxf(plan.mark_pos + Vec2d(mark.min.x(), mark.min.y()), plan.mark_pos + Vec2d(mark.max.x(), mark.max.y()));
+}
+
+// The patch of the plan with this name.
+const ZOffsetPatch &z_offset_patch(const ZOffsetPlan &plan, const std::string &name)
+{
+    const auto it = std::find_if(plan.patches.begin(), plan.patches.end(), [&name](const ZOffsetPatch &p) { return p.name == name; });
+    REQUIRE(it != plan.patches.end());
+    return *it;
+}
+
 Polygon scaled_rectangle(const Vec2d &min, const Vec2d &max)
 {
     return Polygon({Point::new_scale(min.x(), min.y()), Point::new_scale(max.x(), min.y()),
@@ -207,10 +222,11 @@ TEST_CASE("The Z offset test prints the row first and then the front and back co
 
 // On a Z18 the nozzle tore printed patches off on its way to the next one.
 // Between two objects of a sequential print it travels from the last layer of
-// the object it leaves, the flag, to the middle of the next object. No such
-// travel may pass a patch printed before it, 2 mm around the patch included.
-// That holds on the Z18 bed. On a narrower one a travel crosses the end of
-// the row; tests/fff_print/test_makerbot_export.cpp checks the lift there.
+// the object it leaves, the flag of a patch, to the middle of the next object,
+// at last to the orientation mark. No such travel may pass a patch printed
+// before it, 2 mm around the patch included. That holds on the Z18 bed. On a
+// narrower one a travel crosses the end of the row;
+// tests/fff_print/test_makerbot_export.cpp checks the lift there.
 TEST_CASE("On a Z18 no travel of the Z offset test crosses a patch printed before it", "[Calib]")
 {
     // The check itself: a travel that passes beside a patch misses it, even
@@ -223,19 +239,137 @@ TEST_CASE("On a Z18 no travel of the Z offset test crosses a patch printed befor
 
     const ZOffsetPlan plan = z18_z_offset_plan();
     REQUIRE(plan.patches.size() == 19);
+    REQUIRE_FALSE(plan.mark.empty());
 
-    for (size_t i = 0; i + 1 < plan.patches.size(); ++i) {
-        const ZOffsetPatch &from = plan.patches[i];
-        const ZOffsetPatch &to   = plan.patches[i + 1];
-        const BoundingBoxf3 flag = from.flag.bounding_box();
-        const Vec2d         flag_min(from.pos.x() + flag.min.x(), from.pos.y() + flag.min.y());
-        const Vec2d         flag_max(from.pos.x() + flag.max.x(), from.pos.y() + flag.max.y());
-        const Vec2d         target = z_offset_footprint(plan, to).center();
-        const Polygon       reach  = travel_hull(flag_min, flag_max, target);
+    // The objects in print order: the box of the last layer a travel starts
+    // from and the box the object covers.
+    struct Printed
+    {
+        std::string  name;
+        BoundingBoxf last_layer, footprint;
+    };
+    std::vector<Printed> objects;
+    for (const ZOffsetPatch &patch : plan.patches) {
+        const BoundingBoxf3 flag = patch.flag.bounding_box();
+        objects.push_back({patch.name,
+                           BoundingBoxf(patch.pos + Vec2d(flag.min.x(), flag.min.y()), patch.pos + Vec2d(flag.max.x(), flag.max.y())),
+                           z_offset_footprint(plan, patch)});
+    }
+    objects.push_back({z_offset_mark_name, z_offset_mark_box(plan), z_offset_mark_box(plan)});
+    for (size_t i = 0; i + 1 < objects.size(); ++i) {
+        const Polygon reach = travel_hull(objects[i].last_layer.min, objects[i].last_layer.max, objects[i + 1].footprint.center());
         for (size_t j = 0; j < i; ++j) {
-            const BoundingBoxf printed = z_offset_footprint(plan, plan.patches[j]);
-            CAPTURE(from.name, to.name, plan.patches[j].name);
+            const BoundingBoxf &printed = objects[j].footprint;
+            CAPTURE(objects[i].name, objects[i + 1].name, objects[j].name);
             CHECK(intersection(reach, scaled_rectangle(printed.min - Vec2d(2., 2.), printed.max + Vec2d(2., 2.))).empty());
+        }
+    }
+}
+
+// The orientation mark lies next to tile 1, the free gap of the row away from
+// every patch: left of it in the band of the tiles or, with less room there
+// than half a tile and without the corner groups, a tile wide and deep in
+// front of it, behind the 25 mm kept clear of the prime line. Its tip is at
+// the front in the middle. It is as high as a tile and so below every flag.
+// It prints last, and the travel to it from the flag of the last patch
+// passes over no patch.
+TEST_CASE("The orientation mark of the Z offset test lies next to tile 1 and its travel crosses no patch", "[Calib]")
+{
+    const auto [printer, width, depth, clearance, place] = GENERATE(table<std::string, double, double, double, std::string>({
+        {"Replicator Z18", 300., 305., 0., "left"},
+        {"Method XL", 305., 305., 0., "left"},
+        {"Replicator+", 300., 200., 0., "left"},
+        {"Replicator 2", 285., 153., 0., "left"},
+        {"Replicator 5th Gen", 252., 199., 0., "left"},
+        {"Replicator 2X", 246., 152., 0., "left"},
+        {"Replicator Original", 225., 145., 0., "left"},
+        {"Sketch Sprint", 221.5, 221.5, 0., "left"},
+        {"Sketch Large", 220., 200., 0., "left"},
+        {"Method, Method X, Method X CF", 152., 190., 0., "left"},
+        {"Sketch", 150., 150., 0., "left"},
+        {"Thing-O-Matic", 106., 120., 0., "front"},
+        {"Replicator Mini+", 101., 126., 0., "front"},
+        {"Replicator Mini", 100., 100., 0., "front"},
+        {"Cupcake", 100., 100., 0., "front"},
+        {"WonderMaker ZR Ultra", 300., 270., 0., "left"},
+        // A clearance of 40 mm between the tiles leaves five tiles, no room
+        // left of tile 1 and none for the corner groups.
+        {"a clearance of 40 mm", 300., 270., 40., "front"},
+        {"a bed too shallow for the mark", 100., 60., 0., "none"},
+    }));
+    DYNAMIC_SECTION(printer) {
+        Calib_Params params;
+        params.mode             = CalibMode::Calib_Z_offset;
+        params.start            = 0.14;
+        params.end              = 0.26;
+        params.step             = 0.02;
+        params.z_offset_corners = true;
+        const ZOffsetPlan plan = z_offset_plan(Vec2d(0., 0.), Vec2d(width, depth), clearance, params);
+        REQUIRE(plan.n > 0);
+        REQUIRE(plan.mark.empty() == (place == "none"));
+        if (!plan.mark.empty()) {
+            const ZOffsetPatch &tile_1   = z_offset_patch(plan, "z_offset_tile_1");
+            const ZOffsetPatch &tile_2   = z_offset_patch(plan, "z_offset_tile_2");
+            const double        free_gap = tile_2.pos.x() - tile_1.pos.x() - plan.tile;
+            const BoundingBoxf  box      = z_offset_mark_box(plan);
+            const BoundingBoxf3 mesh     = plan.mark.bounding_box();
+
+            if (place == "left") {
+                // In the band of the tiles, inside the margin of the row.
+                CHECK_THAT(box.max.x(), Catch::Matchers::WithinAbs(tile_1.pos.x() - free_gap, 1e-4));
+                CHECK(box.min.x() >= 5. - 1e-4);
+                CHECK(box.size().x() >= 0.5 * plan.tile - 1e-4);
+                CHECK(box.size().x() <= plan.tile + 1e-4);
+                CHECK_THAT(box.min.y(), Catch::Matchers::WithinAbs(tile_1.pos.y(), 1e-4));
+                CHECK_THAT(box.max.y(), Catch::Matchers::WithinAbs(tile_1.pos.y() + plan.tile, 1e-4));
+            } else {
+                // A tile wide and deep, in front of the flags of the row.
+                CHECK_FALSE(plan.corners);
+                double row_front = tile_1.pos.y();
+                for (const ZOffsetPatch &patch : plan.patches)
+                    row_front = std::min(row_front, z_offset_footprint(plan, patch).min.y());
+                CHECK_THAT(box.min.x(), Catch::Matchers::WithinAbs(tile_1.pos.x(), 1e-4));
+                CHECK_THAT(box.max.x(), Catch::Matchers::WithinAbs(tile_1.pos.x() + plan.tile, 1e-4));
+                CHECK_THAT(box.max.y(), Catch::Matchers::WithinAbs(row_front - free_gap, 1e-4));
+                CHECK(box.min.y() >= 25. - 1e-4);
+            }
+
+            // The tip at the front in the middle, the back as wide as the box.
+            int front = 0, back = 0;
+            for (const Vec3f &v : plan.mark.its.vertices) {
+                if (v.y() < mesh.min.y() + 1e-4) {
+                    ++front;
+                    CHECK_THAT(v.x(), Catch::Matchers::WithinAbs(0.5 * (mesh.min.x() + mesh.max.x()), 1e-4));
+                } else if (v.y() > mesh.max.y() - 1e-4)
+                    ++back;
+            }
+            CHECK(front == 2);
+            CHECK(back == 4);
+
+            // A closed solid as high as a tile, below every flag, with the
+            // free gap of the row to every patch.
+            CHECK(its_num_open_edges(plan.mark.its) == 0);
+            CHECK_THAT(its_volume(plan.mark.its),
+                       Catch::Matchers::WithinRel(0.5 * box.size().x() * box.size().y() * plan.tile_h, 1e-4));
+            CHECK_THAT(mesh.max.z() - mesh.min.z(), Catch::Matchers::WithinAbs(plan.tile_h, 1e-4));
+            for (const ZOffsetPatch &patch : plan.patches) {
+                CAPTURE(patch.name);
+                CHECK(mesh.max.z() < patch.flag.bounding_box().max.z());
+                const BoundingBoxf other = z_offset_footprint(plan, patch);
+                CHECK(std::max({other.min.x() - box.max.x(), box.min.x() - other.max.x(), other.min.y() - box.max.y(),
+                                box.min.y() - other.max.y()}) >= free_gap - 1e-4);
+            }
+
+            // The travel to the mark passes over no patch printed before the last one.
+            const ZOffsetPatch &last  = plan.patches.back();
+            const BoundingBoxf3 flag  = last.flag.bounding_box();
+            const Polygon       reach = travel_hull(last.pos + Vec2d(flag.min.x(), flag.min.y()),
+                                                    last.pos + Vec2d(flag.max.x(), flag.max.y()), box.center());
+            for (size_t j = 0; j + 1 < plan.patches.size(); ++j) {
+                const BoundingBoxf printed = z_offset_footprint(plan, plan.patches[j]);
+                CAPTURE(plan.patches[j].name);
+                CHECK(intersection(reach, scaled_rectangle(printed.min, printed.max)).empty());
+            }
         }
     }
 }
@@ -243,8 +377,8 @@ TEST_CASE("On a Z18 no travel of the Z offset test crosses a patch printed befor
 // A Replicator 2X carries its second nozzle 35 mm left of the first, a
 // Replicator Dual and a dual Thing-O-Matic 33 mm, at the same height. While a
 // patch prints its low layers, that nozzle may hang over nothing printed
-// before, 3 mm around it included. The row and every corner group run from
-// right to left, away from it.
+// before, 3 mm around it included, nor while the orientation mark prints last.
+// The row and every corner group run from right to left, away from it.
 TEST_CASE("The idle second nozzle of a dual MakerBot hangs over no printed patch of the Z offset test", "[Calib]")
 {
     const auto [printer, width, depth, idle, corners] = GENERATE(table<std::string, double, double, double, bool>({
@@ -270,12 +404,18 @@ TEST_CASE("The idle second nozzle of a dual MakerBot hangs over no printed patch
             if (!starts_group)
                 CHECK(plan.patches[i].pos.x() < plan.patches[i - 1].pos.x());
         }
-        for (size_t i = 0; i < plan.patches.size(); ++i) {
-            const BoundingBoxf box = z_offset_footprint(plan, plan.patches[i]);
-            const BoundingBoxf swept(box.min - Vec2d(idle + 3., 3.), box.max + Vec2d(3. - idle, 3.));
+        // The objects in print order, the orientation mark last.
+        std::vector<std::pair<std::string, BoundingBoxf>> objects;
+        for (const ZOffsetPatch &patch : plan.patches)
+            objects.emplace_back(patch.name, z_offset_footprint(plan, patch));
+        REQUIRE_FALSE(plan.mark.empty());
+        objects.emplace_back(z_offset_mark_name, z_offset_mark_box(plan));
+        for (size_t i = 0; i < objects.size(); ++i) {
+            const BoundingBoxf &box = objects[i].second;
+            const BoundingBoxf  swept(box.min - Vec2d(idle + 3., 3.), box.max + Vec2d(3. - idle, 3.));
             for (size_t j = 0; j < i; ++j) {
-                CAPTURE(plan.patches[i].name, plan.patches[j].name);
-                CHECK_FALSE(swept.overlap(z_offset_footprint(plan, plan.patches[j])));
+                CAPTURE(objects[i].first, objects[j].first);
+                CHECK_FALSE(swept.overlap(objects[j].second));
             }
         }
     }
