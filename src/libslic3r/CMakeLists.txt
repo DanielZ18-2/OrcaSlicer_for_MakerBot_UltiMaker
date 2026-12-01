@@ -236,6 +236,8 @@ set(lisbslic3r_sources
     Format/MakerbotTranslator.hpp
     Format/UltimakerUFPExport.cpp
     Format/UltimakerUFPExport.hpp
+    Format/ForeignPresets.cpp
+    Format/ForeignPresets.hpp
     Format/bbs_3mf.cpp
     Format/bbs_3mf.hpp
     Format/ProjectStrategy.hpp
