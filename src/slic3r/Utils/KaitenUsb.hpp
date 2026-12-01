@@ -292,6 +292,26 @@ private:
     std::string m_token;
 };
 
+// -- Errors ---------------------------------------------------------------------
+// The session and the transports report errors as English text, which goes
+// into the log unchanged. kaiten_usb_error_kind() recognises the kinds a
+// user meets once the connection stood, so that the dialog can show a
+// translated sentence; `detail` gets the technical rest (an operating
+// system message), or "".
+enum class KaitenUsbErrorKind
+{
+    Other,        // anything else: shown as it is
+    NoAnswer,     // "timeout": no response within the call's time limit
+    Disconnected, // "USB device disconnected"
+    WriteTimeout, // "USB write timeout": the printer took no data in time
+    WriteFailed,  // "USB write failed: ...": the session ended after a failed write
+    ReadFailing   // "USB read keeps failing: ...": the session ended
+};
+KaitenUsbErrorKind kaiten_usb_error_kind(const std::string& error, std::string& detail);
+
+// Time limit of one USB write of the session.
+static constexpr int KAITEN_USB_WRITE_TIMEOUT_MS = 5000;
+
 // -- Session --------------------------------------------------------------------
 class KaitenUsbSession
 {

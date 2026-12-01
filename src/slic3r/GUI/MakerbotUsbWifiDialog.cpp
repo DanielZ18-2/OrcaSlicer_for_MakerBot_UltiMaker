@@ -68,6 +68,34 @@ void post_ui(const std::shared_ptr<std::atomic<bool>>& alive, std::function<void
     });
 }
 
+// The session's errors are English, for the log. The kinds a user meets
+// once the printer answered get a translated sentence; the technical rest
+// (an operating system message) stays as it is. `timeout_ms` is the time
+// limit of the call that failed.
+wxString usb_error_text(const std::string& error, int timeout_ms)
+{
+    std::string detail;
+    switch (kaiten_usb_error_kind(error, detail)) {
+    case KaitenUsbErrorKind::NoAnswer:
+        return wxString::Format(_L("The printer did not answer within %d seconds."), timeout_ms / 1000);
+    case KaitenUsbErrorKind::WriteTimeout:
+        return wxString::Format(_L("The printer did not answer within %d seconds."), KAITEN_USB_WRITE_TIMEOUT_MS / 1000);
+    case KaitenUsbErrorKind::Disconnected:
+        return _L("The USB connection to the printer was lost.");
+    case KaitenUsbErrorKind::WriteFailed:
+        return wxString::Format(_L("Sending to the printer over USB failed and the connection was closed (%s). "
+                                   "Click \"Search\" to connect again."),
+                                from_u8(detail));
+    case KaitenUsbErrorKind::ReadFailing:
+        return wxString::Format(_L("Reading from the printer over USB keeps failing (%s). Check the USB cable, "
+                                   "then click \"Search\" again."),
+                                from_u8(detail));
+    case KaitenUsbErrorKind::Other:
+        break;
+    }
+    return wxString::Format(_L("Error: %s"), from_u8(error));
+}
+
 } // namespace
 
 MakerbotUsbWifiDialog::MakerbotUsbWifiDialog(wxWindow* parent)
@@ -600,7 +628,7 @@ void MakerbotUsbWifiDialog::enable_wifi()
                         scan_networks();
                 });
             } else {
-                set_status(wxString::Format(_L("Error: %s"), from_u8(err.empty() ? std::string("wifi_enable") : err)), true);
+                set_status(usb_error_text(err.empty() ? std::string("wifi_enable") : err, SHORT_CALL_MS), true);
             }
             update_buttons();
         });
@@ -668,7 +696,7 @@ void MakerbotUsbWifiDialog::scan_networks()
             } else if (code > 0 || code < -1) {
                 set_status(error_text(scan_resp), true);
             } else {
-                set_status(wxString::Format(_L("Error: %s"), from_u8(err)), true);
+                set_status(usb_error_text(err, KAITEN_WIFI_SCAN_TIMEOUT_MS), true);
             }
             update_buttons();
         });
@@ -714,11 +742,7 @@ void MakerbotUsbWifiDialog::connect_selected()
         };
         auto report_scan_failure = [&] {
             const std::string why = scan_error;
-            post_ui(alive, [this, why] {
-                set_status(why == "timeout" ? wxString::Format(_L("The printer did not answer within %d seconds."),
-                                                               KAITEN_WIFI_SCAN_TIMEOUT_MS / 1000)
-                                            : wxString::Format(_L("Error: %s"), from_u8(why)), true);
-            });
+            post_ui(alive, [this, why] { set_status(usb_error_text(why, KAITEN_WIFI_SCAN_TIMEOUT_MS), true); });
         };
         std::string path = net.path;
         if (!find_path(path)) {
@@ -748,11 +772,7 @@ void MakerbotUsbWifiDialog::connect_selected()
             return;
         }
         if (!answered) {
-            const bool timeout = err == "timeout";
-            post_ui(alive, [this, timeout, err] {
-                set_status(timeout ? wxString::Format(_L("The printer did not answer within %d seconds."), CONNECT_TIMEOUT_MS / 1000)
-                                   : wxString::Format(_L("Error: %s"), from_u8(err)), true);
-            });
+            post_ui(alive, [this, err] { set_status(usb_error_text(err, CONNECT_TIMEOUT_MS), true); });
             return;
         }
         if (code != 0) {

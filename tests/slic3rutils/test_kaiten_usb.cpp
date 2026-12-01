@@ -468,6 +468,39 @@ TEST_CASE("a failed rescan is a USB error and not a missing network", "[KaitenUs
     CHECK(kaiten_find_network(*rig.session, "Caf\xc3\xa9", again, err) == KaitenScanResult::Found);
 }
 
+TEST_CASE("session errors are sorted into kinds for the dialog", "[KaitenUsb]")
+{
+    std::string detail;
+    CHECK(kaiten_usb_error_kind("timeout", detail) == KaitenUsbErrorKind::NoAnswer);
+    CHECK(detail.empty());
+    CHECK(kaiten_usb_error_kind("USB device disconnected", detail) == KaitenUsbErrorKind::Disconnected);
+    CHECK(kaiten_usb_error_kind("USB write timeout", detail) == KaitenUsbErrorKind::WriteTimeout);
+    CHECK(kaiten_usb_error_kind("USB write failed: USB write timeout", detail) == KaitenUsbErrorKind::WriteFailed);
+    CHECK(detail == "USB write timeout");
+    CHECK(kaiten_usb_error_kind("USB read keeps failing: Protocol error", detail) == KaitenUsbErrorKind::ReadFailing);
+    CHECK(detail == "Protocol error");
+    CHECK(kaiten_usb_error_kind("USB write: Broken pipe", detail) == KaitenUsbErrorKind::Other);
+    CHECK(detail.empty());
+    CHECK(kaiten_usb_error_kind("USB write failed", detail) == KaitenUsbErrorKind::Other);
+    CHECK(kaiten_usb_error_kind("", detail) == KaitenUsbErrorKind::Other);
+
+    // the texts the session itself makes
+    SessionRig  rig(0);
+    json        resp;
+    std::string err;
+    rig.fake->answer = false;
+    CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 300));
+    CHECK(kaiten_usb_error_kind(err, detail) == KaitenUsbErrorKind::NoAnswer);
+    rig.fake->answer      = true;
+    rig.fake->packet      = 16; // the request is longer than one packet: the session ends
+    rig.fake->write_fails = true;
+    CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 1000));
+    CHECK_FALSE(rig.session->alive());
+    CHECK_FALSE(rig.session->call("ping", json::object(), resp, err, 1000));
+    CHECK(kaiten_usb_error_kind(err, detail) == KaitenUsbErrorKind::WriteFailed);
+    CHECK(detail == "fake: write timeout");
+}
+
 TEST_CASE("kaiten results and errors are read defensively", "[KaitenUsb]")
 {
     KaitenNetworkState st;

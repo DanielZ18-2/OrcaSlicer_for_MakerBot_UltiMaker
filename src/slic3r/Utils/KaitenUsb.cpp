@@ -30,6 +30,35 @@
 
 namespace Slic3r {
 
+// -- Errors ---------------------------------------------------------------------
+// The words below are those of the places that make the texts: the
+// session (call(): "timeout", "USB write failed: "), the Linux transport
+// ("USB read keeps failing: ") and all three transports ("USB device
+// disconnected", "USB write timeout"). They stay plain literals there.
+
+KaitenUsbErrorKind kaiten_usb_error_kind(const std::string& error, std::string& detail)
+{
+    detail.clear();
+    auto starts = [&error, &detail](const char* prefix) {
+        const size_t n = std::strlen(prefix);
+        if (error.compare(0, n, prefix) != 0)
+            return false;
+        detail = error.substr(n);
+        return true;
+    };
+    if (error == "timeout")
+        return KaitenUsbErrorKind::NoAnswer;
+    if (error == "USB device disconnected")
+        return KaitenUsbErrorKind::Disconnected;
+    if (error == "USB write timeout")
+        return KaitenUsbErrorKind::WriteTimeout;
+    if (starts("USB write failed: "))
+        return KaitenUsbErrorKind::WriteFailed;
+    if (starts("USB read keeps failing: "))
+        return KaitenUsbErrorKind::ReadFailing;
+    return KaitenUsbErrorKind::Other;
+}
+
 // -- Framing ------------------------------------------------------------------
 
 static constexpr size_t CAMERA_FRAME_HEADER = 16;
@@ -1111,7 +1140,7 @@ bool KaitenUsbSession::call(const std::string& method, const nlohmann::json& par
     bool         written = false;
     {
         std::lock_guard<std::mutex> wl(m_write_mutex);
-        written = m_transport->write(request, 5000, error);
+        written = m_transport->write(request, KAITEN_USB_WRITE_TIMEOUT_MS, error);
     }
     kaiten_wipe(request);
     if (!written) {
