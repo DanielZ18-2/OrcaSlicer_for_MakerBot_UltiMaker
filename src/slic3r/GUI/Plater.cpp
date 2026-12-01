@@ -19795,11 +19795,11 @@ void Plater::calib_max_vol_speed(const Calib_Params& params)
 }
 
 namespace {
-// A height for a UI text: in the user's number format, with the decimals of
-// its flag.
+// A height for a UI text: in the user's number format, rounded like its flag
+// and with the decimals of its flag.
 static wxString zoff_height_label(double value)
 {
-    return wxString::FromDouble(value, std::llround(value * 1000.0) % 10 == 0 ? 2 : 3);
+    return wxString::FromDouble(z_offset_flag_value(value), z_offset_flag_decimals(value));
 }
 // The Z offset test on the current plate, laid out by z_offset_plan(). The
 // dialog asks the same plan whether the corner groups fit.

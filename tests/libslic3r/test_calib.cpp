@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include "libslic3r/CustomGCode.hpp"
+#include <cstdio>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -237,6 +238,24 @@ TEST_CASE("On a Z18 no travel of the Z offset test crosses a patch printed befor
             CHECK(intersection(reach, scaled_rectangle(printed.min - Vec2d(2., 2.), printed.max + Vec2d(2., 2.))).empty());
         }
     }
+}
+
+// A dialog or a notification shows a height as its flag does: 0.1025 has
+// the binary value 0.10249999..., which "%.3f" alone prints as 0.102, while
+// the flag rounds the millimetres times 1000 and shows 0.103.
+TEST_CASE("A height in a Z offset text is rounded like its flag", "[Calib]")
+{
+    const auto text = [](double value) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.*f", z_offset_flag_decimals(value), z_offset_flag_value(value));
+        return std::string(buf);
+    };
+    CHECK(text(0.1025) == "0.103");
+    CHECK(text(0.2025) == "0.203");
+    CHECK(text(0.14 + 3. * 0.02) == "0.20");
+    CHECK(text(0.16000000000000003) == "0.16");
+    CHECK(text(0.12) == "0.12");
+    CHECK(text(0.105) == "0.105");
 }
 
 // Every patch of the Z offset test gets the volume of a first layer of

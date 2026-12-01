@@ -84,6 +84,13 @@ inline double z_offset_corner_height(const Calib_Params &params, int patch)
     return middle + double(patch - 2) * step;
 }
 
+// A height as the flag of its patch shows it, for a text in the user's
+// number format: rounded to 0.001 mm, with two decimals, or three when it is
+// not on a 0.01 mm step. The flag rounds the same way (zoff_flag_text,
+// calib.cpp), so 0.1025 reads 0.103 in both, not 0.102 in the text.
+inline double z_offset_flag_value(double value) { return double(std::llround(value * 1000.0)) / 1000.0; }
+inline int    z_offset_flag_decimals(double value) { return std::llround(value * 1000.0) % 10 == 0 ? 2 : 3; }
+
 // The tiles of the Z offset test are this high: three layers of 0.2 mm.
 static constexpr double z_offset_tile_height = 0.6;
 

@@ -1260,7 +1260,7 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
                             "with the printer's current Z offset; lower patches print closer to the "
                             "bed, higher ones farther away. The default range is centered on that "
                             "height. Do not change the Z offset before the test."),
-                         wxString::FromDouble(h1, std::llround(h1 * 1000.0) % 10 == 0 ? 2 : 3)) + "\n\n" +
+                         wxString::FromDouble(z_offset_flag_value(h1), z_offset_flag_decimals(h1))) + "\n\n" +
         _L("Each patch carries a flag with its height. Pick the patch with the cleanest first "
            "layer. The middle row prints from the highest patch to the lowest, patch 1 on the left "
            "last. If the printer stops with a filament jam, that patch is too close: cancel the print and "
@@ -1315,7 +1315,7 @@ void Z_Offset_Test_Dlg::on_start(wxCommandEvent& event) {
                                 "The start may not lie below 0.6 times the first layer height of the process "
                                 "profile: a patch closer to the bed is squeezed more than 1.67 times and can "
                                 "stop the printer with a filament jam."),
-                             wxString::FromDouble(min_start, std::llround(min_start * 1000.0) % 10 == 0 ? 2 : 3)),
+                             wxString::FromDouble(z_offset_flag_value(min_start), z_offset_flag_decimals(min_start))),
             wxEmptyString, wxICON_WARNING | wxOK);
         msg_dlg.ShowModal();
         return;
