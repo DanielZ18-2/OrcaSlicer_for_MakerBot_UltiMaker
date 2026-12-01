@@ -988,6 +988,40 @@ TEST_CASE("A change to T1 stops the export for a MakerBot with one extruder", "[
     }
 }
 
+// A Method has two extruders. A job for a third one, as a project file with
+// more filaments can bring, stops the export: the toolpath would write the
+// moves of T2 as travels, and the object would print as air.
+TEST_CASE("A change to T2 stops the export for a Method", "[MakerBotExport]")
+{
+    ScopedTemporaryDir dir;
+    const std::string  gcode_path = (dir.path() / "three.gcode").string();
+    {
+        boost::nowide::ofstream out(gcode_path);
+        out << ";TYPE:Custom\nG90\nM83\nT0\nG1 Z.2 F600\nG1 E2 F300\n"
+               ";LAYER_CHANGE\n;Z:0.2\n;TYPE:Outer wall\n"
+               "G1 X100 Y100 F3000\nG1 X110 Y100 E.5 F1200\n"
+               "T1\nG1 X120 Y100 F3000\nG1 X130 Y100 E.5 F1200\n"
+               "T2\nG1 X140 Y100 F3000\nG1 X150 Y100 E.5 F1200\n";
+    }
+    CHECK(gcode_highest_tool(gcode_path) == 2);
+    DynamicPrintConfig dynamic = DynamicPrintConfig::full_print_config();
+    dynamic.set_deserialize_strict({
+        {"printable_area", "0x0,200x0,200x200,0x200"},
+        {"gcode_flavor", "makerbot_lava"},
+        {"makerbot_bot_type", "lava_f"},
+    });
+    PrintConfig config;
+    config.apply(dynamic, true);
+    std::string message;
+    try {
+        MakerBotExport::pack_to_archive(gcode_path, config);
+    } catch (const Slic3r::ExportError &e) {
+        message = e.what();
+    }
+    CHECK(message.find("T2") != std::string::npos);
+    CHECK(boost::filesystem::exists(gcode_path));
+}
+
 // Arcs stop a MakerBot export, and the reason reaches the user as an
 // ExportError instead of the log alone. Without translations the text is
 // the English one.
