@@ -42,6 +42,7 @@
 #include <boost/algorithm/string.hpp>
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
+#include <boost/nowide/fstream.hpp>
 
 namespace Slic3r {
 namespace MakerBotExport {
@@ -309,7 +310,7 @@ static HeaderData parse_header(const std::string& gcode_path, const PrintConfig&
         }
     }
 
-    std::ifstream gf(gcode_path);
+    boost::nowide::ifstream gf(gcode_path);
     if (!gf.is_open()) return h;
 
     std::string line;
@@ -1214,7 +1215,7 @@ static std::string base64_decode(const std::string& input)
 static std::vector<ThumbnailBlob> extract_thumbnails(const std::string& gcode_path)
 {
     std::vector<ThumbnailBlob> out;
-    std::ifstream gf(gcode_path);
+    boost::nowide::ifstream gf(gcode_path);
     if (!gf.is_open()) return out;
 
     const std::regex begin_re(R"(^;\s*thumbnail\s+begin\s+(\d+)x(\d+)\s+\d+)", std::regex::icase);
@@ -1271,17 +1272,19 @@ static void add_thumbnail_entries(
             entries.emplace_back(tgt.first, t->bytes);
 }
 
+// The path is UTF-8: open_zip_writer opens it as such on Windows too, where
+// mz_zip_writer_init_file would read it in the ANSI code page.
 static bool write_zip(const std::string& out_path,
                       const std::vector<std::pair<std::string, std::string>>& entries)
 {
     mz_zip_archive zip;
     memset(&zip, 0, sizeof(zip));
-    if (!mz_zip_writer_init_file(&zip, out_path.c_str(), 0)) return false;
+    if (!open_zip_writer(&zip, out_path)) return false;
     for (const auto& e : entries)
         if (!mz_zip_writer_add_mem(&zip, e.first.c_str(), e.second.data(), e.second.size(), MZ_DEFAULT_COMPRESSION))
-        { mz_zip_writer_end(&zip); return false; }
+        { close_zip_writer(&zip); return false; }
     const bool ok = mz_zip_writer_finalize_archive(&zip) != 0;
-    mz_zip_writer_end(&zip);
+    close_zip_writer(&zip);
     return ok;
 }
 
@@ -1445,7 +1448,7 @@ static bool pack_makerbot_lava(const std::string& gcode_path,
 {
     std::string gcode;
     {
-        std::ifstream f(gcode_path, std::ios::binary);
+        boost::nowide::ifstream f(gcode_path, std::ios::binary);
         if (!f.is_open()) refuse(L("could not read %1%"), gcode_path);
         gcode.assign(std::istreambuf_iterator<char>(f), {});
     }

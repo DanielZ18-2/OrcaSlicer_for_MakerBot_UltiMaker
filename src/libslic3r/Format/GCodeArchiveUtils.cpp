@@ -196,14 +196,15 @@ double extrusion_mass_g(double extrusion_mm, double filament_diameter_mm, double
 bool write_zip_archive(const std::string& out_path,
                         const std::vector<std::pair<std::string, std::string>>& entries)
 {
+    // UTF-8 path on every system (open_zip_writer), as in MakerBotExport.
     mz_zip_archive zip;
     memset(&zip, 0, sizeof(zip));
-    if (!mz_zip_writer_init_file(&zip, out_path.c_str(), 0)) return false;
+    if (!open_zip_writer(&zip, out_path)) return false;
     for (const auto& e : entries)
         if (!mz_zip_writer_add_mem(&zip, e.first.c_str(), e.second.data(), e.second.size(), MZ_DEFAULT_COMPRESSION))
-        { mz_zip_writer_end(&zip); return false; }
+        { close_zip_writer(&zip); return false; }
     const bool ok = mz_zip_writer_finalize_archive(&zip) != 0;
-    mz_zip_writer_end(&zip);
+    close_zip_writer(&zip);
     return ok;
 }
 

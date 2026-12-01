@@ -6,6 +6,8 @@
 #include <fstream>
 #include <string>
 
+#include <boost/nowide/fstream.hpp>
+
 namespace Slic3r {
 namespace MakerBotCoords {
 namespace {
@@ -297,7 +299,7 @@ bool file_to_machine_coordinates(const std::string& src_path,
 
     std::string gcode;
     {
-        std::ifstream in(src_path, std::ios::binary);
+        boost::nowide::ifstream in(src_path, std::ios::binary);
         if (!in.is_open())
             return fail("cannot read " + src_path);
         gcode.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -307,7 +309,7 @@ bool file_to_machine_coordinates(const std::string& src_path,
 
     const std::string shifted = to_machine_coordinates(gcode, centre, native_lines);
 
-    std::ofstream out(dst_path, std::ios::binary | std::ios::trunc);
+    boost::nowide::ofstream out(dst_path, std::ios::binary | std::ios::trunc);
     if (!out.is_open())
         return fail("cannot create " + dst_path);
     out.write(shifted.data(), static_cast<std::streamsize>(shifted.size()));

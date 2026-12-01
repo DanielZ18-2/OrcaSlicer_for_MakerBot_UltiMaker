@@ -36,6 +36,7 @@
 #include <nlohmann/json.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/algorithm/string.hpp>
+#include <boost/nowide/fstream.hpp>
 
 namespace Slic3r {
 
@@ -279,7 +280,7 @@ std::string gcode_to_birdwing_jsontoolpath(
     // extruder axes, so anything above 1 cannot be represented.
     int max_tool_seen = 0;
     {
-        std::ifstream pre(gcode_path);
+        boost::nowide::ifstream pre(gcode_path);
         if (!pre.is_open()) {
             error = "Cannot open: " + gcode_path;
             return "";
@@ -343,7 +344,7 @@ std::string gcode_to_birdwing_jsontoolpath(
         return "";
     }
 
-    std::ifstream f(gcode_path);
+    boost::nowide::ifstream f(gcode_path);
     if (!f.is_open()) {
         error = "Cannot open: " + gcode_path;
         return "";
@@ -1004,7 +1005,7 @@ std::string gcode_to_birdwing_jsontoolpath(
 int gcode_highest_tool(const std::string& gcode_path)
 {
     // Same reading as the pre-pass of gcode_to_birdwing_jsontoolpath().
-    std::ifstream in(gcode_path);
+    boost::nowide::ifstream in(gcode_path);
     if (!in.is_open())
         return -1;
     int highest = 0;
