@@ -674,7 +674,13 @@ struct SequentialClearance
     double lowest  = std::numeric_limits<double>::max();
 };
 
-SequentialClearance sequential_clearance(const std::vector<PathPoint> &path)
+// Each object of a sequential print starts again with its first layer: an
+// extrusion more than half a layer below the top of the object printed last
+// begins the next one. All objects here are more than one layer high, and
+// the sequential prints extrude nothing outside their objects (no skirt,
+// brim or prime line); what is extruded before the first object at its
+// height counts to that object.
+SequentialClearance sequential_clearance(const std::vector<PathPoint> &path, double layer_height)
 {
     struct Box
     {
@@ -686,9 +692,7 @@ SequentialClearance sequential_clearance(const std::vector<PathPoint> &path)
         const PathPoint &p = path[i - 1];
         const PathPoint &q = path[i];
         if (q.extrudes) {
-            // An extrusion more than 5 mm off the object printed last begins the next one.
-            if (boxes.empty() || q.x < boxes.back().x0 - 5. || q.x > boxes.back().x1 + 5. ||
-                q.y < boxes.back().y0 - 5. || q.y > boxes.back().y1 + 5.)
+            if (boxes.empty() || q.z < boxes.back().top - 0.5 * layer_height)
                 boxes.push_back({q.x, q.y, q.x, q.y, q.z});
             Box &b = boxes.back();
             b.x0   = std::min({b.x0, p.x, q.x});
@@ -728,6 +732,39 @@ SequentialClearance sequential_clearance(const std::vector<PathPoint> &path)
 }
 
 } // namespace
+
+// The clearance check tells the objects of a sequential print apart by the
+// first layer each one starts with. A single cube is one object, however far
+// apart its extrusions lie, and its travels pass nothing printed before it.
+TEST_CASE("A single cube is one object to the clearance check of sequential prints", "[MakerBotExport]")
+{
+    const DynamicPrintConfig config = makerbot_config({{"gcode_flavor", "makerbot_birdwing"}});
+    TriangleMesh             cube   = Test::cube(20);
+    cube.translate(90, 90, 0);
+    Print print;
+    Model model;
+    Test::init_print(std::vector<TriangleMesh>{cube}, print, model, config, nullptr, /*arrange=*/false);
+    const std::string gcode = Test::gcode(print);
+    REQUIRE_FALSE(gcode.empty());
+
+    const double              layer_height = config.opt_float("layer_height");
+    const SequentialClearance written      = sequential_clearance(gcode_path_points(gcode), layer_height);
+    CHECK(written.objects == 1);
+    CHECK(written.lowest == std::numeric_limits<double>::max());
+
+    ScopedTemporaryDir dir;
+    const std::string  gcode_path = (dir.path() / "cube.gcode").string();
+    {
+        boost::nowide::ofstream out(gcode_path);
+        out << gcode;
+    }
+    std::string       error;
+    const std::string json = gcode_to_birdwing_jsontoolpath(gcode_path, BirdwingBuildVolume{}, layer_height, error);
+    REQUIRE(error.empty());
+    const SequentialClearance runs = sequential_clearance(toolpath_points(json), layer_height);
+    CHECK(runs.objects == 1);
+    CHECK(runs.lowest == std::numeric_limits<double>::max());
+}
 
 // The Z offset test prints every patch at its own height, each a sequential
 // object, and on a Z18 the nozzle tore printed patches off on the way to the
@@ -784,7 +821,7 @@ TEST_CASE("Between the patches of the Z offset test the nozzle clears what is pr
     const std::string gcode = Test::gcode(print);
     REQUIRE_FALSE(gcode.empty());
 
-    const SequentialClearance written = sequential_clearance(gcode_path_points(gcode));
+    const SequentialClearance written = sequential_clearance(gcode_path_points(gcode), config.opt_float("layer_height"));
     CHECK(written.objects >= 3);
     REQUIRE(written.lowest < std::numeric_limits<double>::max()); // the travel does cross the first patch
     CHECK(written.lowest >= 1. - 1e-6);
@@ -798,7 +835,7 @@ TEST_CASE("Between the patches of the Z offset test the nozzle clears what is pr
     std::string       error;
     const std::string json = gcode_to_birdwing_jsontoolpath(gcode_path, BirdwingBuildVolume{}, 0.2, error);
     REQUIRE(error.empty());
-    const SequentialClearance runs = sequential_clearance(toolpath_points(json));
+    const SequentialClearance runs = sequential_clearance(toolpath_points(json), config.opt_float("layer_height"));
     CHECK(runs.objects >= 3);
     REQUIRE(runs.lowest < std::numeric_limits<double>::max());
     CHECK(runs.lowest >= 1. - 1e-6);
@@ -883,7 +920,7 @@ TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patch
         REQUIRE_FALSE(gcode.empty());
 
         // Without a crossing the lowest clearance stays at its maximum.
-        const SequentialClearance written = sequential_clearance(gcode_path_points(gcode));
+        const SequentialClearance written = sequential_clearance(gcode_path_points(gcode), config.opt_float("layer_height"));
         CHECK(written.objects >= plan.patches.size());
         if (crosses)
             CHECK(written.lowest < std::numeric_limits<double>::max());
@@ -902,7 +939,7 @@ TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patch
             const std::string json =
                 gcode_to_birdwing_jsontoolpath(gcode_path, volume, 0.2, error, nullptr, flavor == "makerbot_lava");
             REQUIRE(error.empty());
-            const SequentialClearance runs = sequential_clearance(toolpath_points(json));
+            const SequentialClearance runs = sequential_clearance(toolpath_points(json), config.opt_float("layer_height"));
             CHECK(runs.objects >= plan.patches.size());
             if (crosses)
                 CHECK(runs.lowest < std::numeric_limits<double>::max());
