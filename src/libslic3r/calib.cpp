@@ -1454,13 +1454,17 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
         if (x_right - x_left >= group_box.size().x() + free_gap
             && y_front + group_box.max.y() + free_gap <= row_box.min.y()
             && y_back + group_box.min.y() >= row_box.max.y() + free_gap) {
-            // The corners print after the row, around the bed: back left, back
-            // right, front right, front left, each from its highest patch to its
-            // lowest. Along the back a group runs from left to right, along the
-            // front from right to left. On a Replicator Z18 no travel then
+            // The corners print after the row, around the bed: front left, front
+            // right, back right, back left, each from its lowest patch to its
+            // highest. A patch too far from the bed comes last in its corner, and
+            // the back corners, which the assisted leveling of a Replicator Z18
+            // does not measure, come last of all: a patch that tears off there
+            // takes no good one along, and the print shows how much lower the
+            // back lies. Along the front a group runs from left to right, along
+            // the back from right to left. On a Replicator Z18 no travel then
             // crosses a patch printed before it. On a narrower bed the row can
-            // reach past the groups on the right, and the travel from the back
-            // right group to the front right one crosses the end of the row
+            // reach past the groups on the right, and the travel from the front
+            // right group to the back right one crosses the end of the row
             // (Method, Method X and X CF, Sketch) or passes just beside it
             // (Sketch Sprint), at the lift between the patches, at least 1 mm
             // above all that is printed. The row is finished before the first
@@ -1472,12 +1476,12 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
                 Vec2d       origin;
                 bool        highest_left;
             };
-            const Corner corners[] = {{"back_left", Vec2d(x_left, y_back), true},
-                                      {"back_right", Vec2d(x_right, y_back), true},
+            const Corner corners[] = {{"front_left", Vec2d(x_left, y_front), false},
                                       {"front_right", Vec2d(x_right, y_front), false},
-                                      {"front_left", Vec2d(x_left, y_front), false}};
+                                      {"back_right", Vec2d(x_right, y_back), true},
+                                      {"back_left", Vec2d(x_left, y_back), true}};
             for (const Corner &c : corners)
-                for (int i = 2; i >= 0; --i) {
+                for (int i = 0; i <= 2; ++i) {
                     ZOffsetPatch pt = group[i];
                     pt.name = std::string(z_offset_corner_prefix) + c.name + "_" + std::to_string(i + 1);
                     pt.pos  = c.origin + Vec2d(double(c.highest_left ? 2 - i : i) * pitch, 0.0);

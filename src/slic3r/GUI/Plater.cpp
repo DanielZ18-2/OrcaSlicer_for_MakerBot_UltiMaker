@@ -19894,8 +19894,8 @@ void Plater::calib_z_offset(const Calib_Params& params)
     if (plan.corners)
         get_notification_manager()->push_notification(into_u8(wxString::Format(
             _L("Leveling check: three patches in each corner of the bed, %s / %s / %s mm, numbered 1 to 3 "
-               "by the bars on their flags. The corners print after the middle row, each from its highest "
-               "patch to its lowest."),
+               "by the bars on their flags. The corners print after the middle row, the front ones first, "
+               "each from its lowest patch to its highest."),
             zoff_height_label(z_offset_corner_height(run, 1)), zoff_height_label(z_offset_corner_height(run, 2)),
             zoff_height_label(z_offset_corner_height(run, 3)))));
 

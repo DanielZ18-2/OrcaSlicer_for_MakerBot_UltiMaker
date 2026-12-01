@@ -162,7 +162,7 @@ Polygon travel_hull(const Vec2d &flag_min, const Vec2d &flag_max, const Vec2d &t
 
 } // namespace
 
-TEST_CASE("The Z offset test prints the row first and then each corner from its highest patch", "[Calib]")
+TEST_CASE("The Z offset test prints the row first and then the front and back corners each from its lowest patch", "[Calib]")
 {
     const ZOffsetPlan plan = z18_z_offset_plan();
     REQUIRE(plan.n == 7);
@@ -171,8 +171,8 @@ TEST_CASE("The Z offset test prints the row first and then each corner from its 
     std::vector<std::string> order;
     for (int k = 7; k >= 1; --k)
         order.push_back("z_offset_tile_" + std::to_string(k));
-    for (const char *corner : {"back_left", "back_right", "front_right", "front_left"})
-        for (int i = 3; i >= 1; --i)
+    for (const char *corner : {"front_left", "front_right", "back_right", "back_left"})
+        for (int i = 1; i <= 3; ++i)
             order.push_back(std::string(z_offset_corner_prefix) + corner + "_" + std::to_string(i));
     REQUIRE(plan.patches.size() == order.size());
     for (size_t i = 0; i < order.size(); ++i) {
@@ -180,15 +180,19 @@ TEST_CASE("The Z offset test prints the row first and then each corner from its 
         CHECK(plan.patches[i].name == order[i]);
     }
 
-    // From the highest patch to the lowest within the row and within each corner.
+    // The row runs from its highest patch to its lowest, each corner from its
+    // lowest patch to its highest.
     for (size_t i = 1; i < plan.patches.size(); ++i) {
         const bool starts_corner = i >= 7 && (i - 7) % 3 == 0;
         if (starts_corner)
             continue;
         CAPTURE(plan.patches[i].name);
-        CHECK(plan.patches[i].height < plan.patches[i - 1].height);
+        if (i < 7)
+            CHECK(plan.patches[i].height < plan.patches[i - 1].height);
+        else
+            CHECK(plan.patches[i].height > plan.patches[i - 1].height);
     }
-    // Along the back the groups run from left to right, along the front from right to left.
+    // Along the front the groups run from left to right, along the back from right to left.
     for (size_t g = 0; g < 4; ++g) {
         const ZOffsetPatch &first = plan.patches[7 + 3 * g];
         const ZOffsetPatch &last  = plan.patches[9 + 3 * g];

@@ -1274,8 +1274,9 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
            "of its best patch - height of the best patch in the middle row; a positive tilt means the bed is "
            "closer to the nozzle there. If the tilt of a corner is at least the height step between its "
            "patches, level the bed, repeat the test and only then change the Z offset. The corners print "
-           "after the middle row, each from its highest patch to its lowest; a filament jam in a corner "
-           "leaves the middle row valid."));
+           "after the middle row, the front ones first and the back ones last, each from its lowest patch "
+           "to its highest, so that a patch too far from the bed comes last in its corner. A filament jam "
+           "in a corner leaves the middle row valid."));
     hint->Wrap(FromDIP(420));
     settings_sizer->Add(hint, 0, wxALL, FromDIP(5));
 
