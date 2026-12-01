@@ -19,7 +19,9 @@
 #include "slic3r/Utils/PrintHost.hpp"
 #include "slic3r/Utils/Flashforge.hpp"
 #include "slic3r/Utils/Moonraker.hpp"
+#include "slic3r/Utils/UltiMaker.hpp"
 #include "slic3r/Utils/Http.hpp"
+#include "libslic3r/PrintConfig.hpp"
 
 using namespace Slic3r;
 
@@ -416,4 +418,30 @@ TEST_CASE("Moonraker offers its gcodes root first for an upload", "[PrintHost]")
     {
         CHECK_THROWS(Moonraker::upload_roots("<html>502 Bad Gateway</html>"));
     }
+}
+
+// An UltiMaker prints every file it is sent, so "Upload" without printing is
+// refused before anything is read, changed or sent. The host is a
+// documentation address that is never reached.
+TEST_CASE("An UltiMaker refuses an upload that would not print", "[PrintHost]")
+{
+    DynamicPrintConfig config;
+    config.set_key_value("print_host", new ConfigOptionString("192.0.2.1"));
+    config.set_key_value("printhost_user", new ConfigOptionString(""));
+    config.set_key_value("printhost_password", new ConfigOptionString(""));
+    config.set_key_value("printhost_ssl_ignore_revoke", new ConfigOptionBool(false));
+    const UltiMaker host(&config);
+
+    PrintHostUpload upload;
+    upload.source_path = "not_there.gcode"; // never opened
+    upload.upload_path = "job.gcode";
+    upload.post_action = PrintHostPostUploadAction::None;
+    std::vector<wxString> errors;
+    bool                  progress = false;
+    CHECK_FALSE(host.upload(
+        upload, [&progress](Http::Progress, bool &) { progress = true; },
+        [&errors](wxString error) { errors.push_back(error); }, [](wxString, wxString) {}));
+    REQUIRE(errors.size() == 1);
+    CHECK(errors.front().Contains("Upload and Print"));
+    CHECK_FALSE(progress);
 }

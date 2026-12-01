@@ -3,10 +3,12 @@
 // Print 4.10.1 and MakerBot Desktop 3.10 use them.
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include <boost/asio.hpp>
 #include <nlohmann/json.hpp>
 
 #include "slic3r/Utils/MakerbotLink.hpp"
@@ -425,4 +427,35 @@ TEST_CASE("An exception the printer did not catch is reported with its name", "[
     CHECK(kaiten::rpc_error_text({{"code", -32601}, {"message", "method not found"}}) == "method not found");
     CHECK(kaiten::rpc_error_text(nlohmann::json("broken")) == "RPC error");
     CHECK(kaiten::rpc_error_text({{"code", 1}, {"message", 5}}) == "RPC error");
+}
+
+// A job sets a cancel check on the session, and a call that waits for an
+// answer ends with "Cancelled" soon after the check says so, not when its
+// time is up. The printer is a socket listening on port 9999 that never
+// answers; the system completes the connection without an accept.
+TEST_CASE("A kaiten call ends soon after its job is cancelled", "[MakerbotLink]")
+{
+    namespace asio = boost::asio;
+    asio::io_context          io;
+    asio::ip::tcp::acceptor   printer(io);
+    boost::system::error_code ec;
+    printer.open(asio::ip::tcp::v4(), ec);
+    if (!ec)
+        printer.bind(asio::ip::tcp::endpoint(asio::ip::make_address("127.0.0.1"),
+                                             static_cast<unsigned short>(MakerbotLink::KAITEN_PLAINTEXT_PORT)),
+                     ec);
+    if (!ec)
+        printer.listen(1, ec);
+    if (ec)
+        SKIP("port 9999 is not free here: " << ec.message());
+
+    KaitenSession session;
+    std::string   error;
+    REQUIRE(session.connect("127.0.0.1", error));
+    const auto start = std::chrono::steady_clock::now();
+    session.set_cancel_check([start] { return std::chrono::steady_clock::now() - start > std::chrono::milliseconds(300); });
+    nlohmann::json out;
+    CHECK_FALSE(session.call("get_system_information", nlohmann::json::object(), out, error, 30));
+    CHECK(error == "Cancelled");
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
 }
