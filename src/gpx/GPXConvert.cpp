@@ -241,6 +241,15 @@ bool is_known_machine(const std::string& machine)
     return gpx_find_machine(machine.c_str()) != nullptr;
 }
 
+double toolhead_offset_x(const std::string& machine)
+{
+    if (machine.empty())
+        return 0.;
+    std::lock_guard<std::mutex> lock(g_gpx_mutex);
+    const Machine* m = gpx_find_machine(machine.c_str());
+    return m != nullptr && m->extruder_count > 1 ? m->toolhead_offsets[0] : 0.;
+}
+
 std::string known_machines()
 {
     std::lock_guard<std::mutex> lock(g_gpx_mutex);

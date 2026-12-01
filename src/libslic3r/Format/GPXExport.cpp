@@ -225,6 +225,13 @@ std::string GPXExport::gpx_machine_for_config(const PrintConfig& config)
     return "r2x";
 }
 
+double GPXExport::idle_nozzle_left(const PrintConfig& config)
+{
+    if (config.gcode_flavor.value != gcfMakerBotLegacy || extruder_count(config) < 2)
+        return 0.;
+    return GPX::toolhead_offset_x(gpx_machine_for_config(config));
+}
+
 bool GPXExport::export_to_x3g(
     const std::string& gcode_filepath,
     const std::string& output_filepath,

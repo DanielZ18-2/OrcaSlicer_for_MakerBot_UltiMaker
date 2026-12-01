@@ -47,6 +47,13 @@ public:
     // See the .cpp for the verified alias table and its source.
     static std::string gpx_machine_for_config(const PrintConfig& config);
 
+    // A legacy MakerBot with two extruders carries both nozzles side by side
+    // at the same height: the right one is the first extruder, and while it
+    // prints, the left one hangs beside it by GPX's toolhead offset (33 mm on
+    // a Replicator Dual and a dual Thing-O-Matic, 35 mm on a Replicator 2X).
+    // That distance, or 0 for one extruder or another flavor.
+    static double idle_nozzle_left(const PrintConfig& config);
+
     // -- Dispatch-friendly wrapper, API-compatible with MakerBotExport:: and
     // UltimakerUFPExport::'s pack_to_archive() ------------------------------
     static std::string get_archive_extension(GCodeFlavor flavor);

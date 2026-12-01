@@ -180,6 +180,7 @@
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/Format/GPXExport.hpp"
 #include "libslic3r/Format/MakerBotExport.hpp"
 #include "libslic3r/Format/UltimakerUFPExport.hpp"
 #include "libslic3r/SLAPrint.hpp"
@@ -19810,7 +19811,12 @@ static ZOffsetPlan zoff_plan(Plater &plater, const Calib_Params &params)
     double clearance = 0.0;
     if (const auto *cr = wxGetApp().preset_bundle->prints.get_edited_preset().config.option<ConfigOptionFloat>("extruder_clearance_radius"))
         clearance = cr->value;
-    return z_offset_plan(Vec2d(plate_org.x(), plate_org.y()), plate->get_size(), clearance, params);
+    // A legacy MakerBot with two extruders hangs its second nozzle beside the
+    // first at the same height (GPXExport::idle_nozzle_left()).
+    PrintConfig printer;
+    printer.apply(wxGetApp().preset_bundle->full_config(), true);
+    return z_offset_plan(Vec2d(plate_org.x(), plate_org.y()), plate->get_size(), clearance, params,
+                         GPXExport::idle_nozzle_left(printer));
 }
 
 } // namespace

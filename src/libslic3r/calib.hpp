@@ -117,7 +117,14 @@ struct ZOffsetPlan
 };
 // bed_origin and bed_size: the printable area of the plate. clearance: the
 // extruder clearance radius kept between the tiles of the row.
-ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double clearance, const Calib_Params &params);
+// idle_nozzle_left: how far left of the printing nozzle a second nozzle hangs
+// at the same height, as on a Replicator 2X (35 mm); 0 for none. While the
+// low layers of a patch print, that nozzle passes over whatever lies there.
+// The row runs from right to left, away from it, and the corner groups then
+// do so too. Where it would still come near a patch printed before, the
+// corner groups are left out.
+ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double clearance, const Calib_Params &params,
+                          double idle_nozzle_left = 0.);
 // The settings of every patch of the Z offset test: one wall, one top layer,
 // two bottom layers, no sparse infill and a bottom shell as thick as the
 // tile. Every layer above the first is solid infill, the top layer a top

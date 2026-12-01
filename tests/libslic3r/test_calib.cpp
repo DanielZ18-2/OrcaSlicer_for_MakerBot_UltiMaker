@@ -240,6 +240,47 @@ TEST_CASE("On a Z18 no travel of the Z offset test crosses a patch printed befor
     }
 }
 
+// A Replicator 2X carries its second nozzle 35 mm left of the first, a
+// Replicator Dual and a dual Thing-O-Matic 33 mm, at the same height. While a
+// patch prints its low layers, that nozzle may hang over nothing printed
+// before, 3 mm around it included. The row and every corner group run from
+// right to left, away from it.
+TEST_CASE("The idle second nozzle of a dual MakerBot hangs over no printed patch of the Z offset test", "[Calib]")
+{
+    const auto [printer, width, depth, idle, corners] = GENERATE(table<std::string, double, double, double, bool>({
+        {"Replicator 2X", 246., 152., 35., true},
+        {"Replicator Original Dual", 225., 145., 33., true},
+        {"Thing-O-Matic dual", 106., 120., 33., false},
+    }));
+    DYNAMIC_SECTION(printer) {
+        Calib_Params params;
+        params.mode             = CalibMode::Calib_Z_offset;
+        params.start            = 0.14;
+        params.end              = 0.26;
+        params.step             = 0.02;
+        params.z_offset_corners = true;
+        const ZOffsetPlan plan = z_offset_plan(Vec2d(0., 0.), Vec2d(width, depth), 0., params, idle);
+        REQUIRE(plan.n > 0);
+        REQUIRE(plan.corners == corners);
+
+        // Each group from right to left.
+        for (size_t i = 1; i < plan.patches.size(); ++i) {
+            const bool starts_group = i == size_t(plan.n) || (i > size_t(plan.n) && (i - size_t(plan.n)) % 3 == 0);
+            CAPTURE(plan.patches[i].name);
+            if (!starts_group)
+                CHECK(plan.patches[i].pos.x() < plan.patches[i - 1].pos.x());
+        }
+        for (size_t i = 0; i < plan.patches.size(); ++i) {
+            const BoundingBoxf box = z_offset_footprint(plan, plan.patches[i]);
+            const BoundingBoxf swept(box.min - Vec2d(idle + 3., 3.), box.max + Vec2d(3. - idle, 3.));
+            for (size_t j = 0; j < i; ++j) {
+                CAPTURE(plan.patches[i].name, plan.patches[j].name);
+                CHECK_FALSE(swept.overlap(z_offset_footprint(plan, plan.patches[j])));
+            }
+        }
+    }
+}
+
 // A dialog or a notification shows a height as its flag does: 0.1025 has
 // the binary value 0.10249999..., which "%.3f" alone prints as 0.102, while
 // the flag rounds the millimetres times 1000 and shows 0.103.

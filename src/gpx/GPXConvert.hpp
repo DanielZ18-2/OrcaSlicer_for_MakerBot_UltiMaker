@@ -54,6 +54,11 @@ bool convert_gcode_to_x3g(const std::string& gcode_path,
 // True if `machine` is a machine code the embedded GPX knows.
 bool is_known_machine(const std::string& machine);
 
+// The X offset of the second nozzle of a machine with two extruders, from the
+// toolhead offsets of GPX's machine table: 33 mm for "r1d" and "t7d", 35 mm
+// for "r2x". 0 for a machine with one extruder or an unknown code.
+double toolhead_offset_x(const std::string& machine);
+
 // Newline-separated list of the machine codes GPX supports, for diagnostics
 // and for the "unknown machine" error message.
 std::string known_machines();

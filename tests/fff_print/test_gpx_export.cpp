@@ -206,6 +206,31 @@ TEST_CASE("A legacy MakerBot without a GPX machine gets the one of its model and
     }
 }
 
+// A legacy MakerBot with two extruders hangs its left nozzle beside the right
+// one, which prints with the first filament, by GPX's toolhead offset. One
+// extruder or another flavor has no such nozzle.
+TEST_CASE("A legacy MakerBot with two extruders hangs its second nozzle left of the first", "[GPXExport]")
+{
+    const auto [model, flavor, extruders, left] = GENERATE(table<std::string, std::string, int, double>({
+        {"MakerBot Replicator 2X", "makerbot_legacy", 2, 35.},
+        {"MakerBot Replicator Original Dual", "makerbot_legacy", 2, 33.},
+        {"MakerBot Thing-O-Matic ABP", "makerbot_legacy", 2, 33.},
+        {"MakerBot Replicator Original", "makerbot_legacy", 1, 0.},
+        {"MakerBot Replicator 2X", "makerbot_legacy", 1, 0.},
+        {"MakerBot Method", "makerbot_lava", 2, 0.},
+    }));
+    DYNAMIC_SECTION(model << " " << flavor << " " << extruders) {
+        PrintConfig config;
+        config.set_deserialize_strict({
+            {"printer_model", model},
+            {"gcode_flavor", flavor},
+            {"nozzle_diameter", extruders == 2 ? "0.4,0.4" : "0.4"},
+            {"gpx_machine_type", ""},
+        });
+        CHECK(GPXExport::idle_nozzle_left(config) == left);
+    }
+}
+
 TEST_CASE("The GPX machine of the profile wins over the model name", "[GPXExport]")
 {
     PrintConfig config;

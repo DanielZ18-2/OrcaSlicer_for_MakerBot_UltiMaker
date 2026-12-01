@@ -1360,9 +1360,30 @@ static TriangleMesh zoff_make_value_flag(double value, const BoundingBoxf3 &tile
         zoff_append_box(its, mx, fy0 - mark_len, base_h, mark_w, mark_len, dh);
     return TriangleMesh(its);
 }
+// The box a patch covers on the bed: its tile and its flag.
+static BoundingBoxf zoff_footprint(const ZOffsetPatch &pt, double tile)
+{
+    const BoundingBoxf3 fb = pt.flag.bounding_box();
+    BoundingBoxf        box;
+    box.merge(Vec2d(pt.pos + Vec2d(std::min(0.0, fb.min.x()), std::min(0.0, fb.min.y()))));
+    box.merge(Vec2d(pt.pos + Vec2d(std::max(tile, fb.max.x()), std::max(tile, fb.max.y()))));
+    return box;
+}
+// Whether a second nozzle that hangs idle_nozzle_left mm left of the printing
+// one, at the same height, comes within 3 mm of an object printed before
+// while the object in box prints.
+static bool zoff_idle_nozzle_hits(const BoundingBoxf &box, const std::vector<BoundingBoxf> &printed, double idle_nozzle_left)
+{
+    if (idle_nozzle_left <= 0.)
+        return false;
+    const double       margin = 3.;
+    const BoundingBoxf swept(box.min - Vec2d(idle_nozzle_left + margin, margin), box.max + Vec2d(margin - idle_nozzle_left, margin));
+    return std::any_of(printed.begin(), printed.end(), [&swept](const BoundingBoxf &other) { return swept.overlap(other); });
+}
 } // namespace
 
-ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double clearance, const Calib_Params &params)
+ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double clearance, const Calib_Params &params,
+                          double idle_nozzle_left)
 {
     ZOffsetPlan plan;
 
@@ -1432,11 +1453,7 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
     if (params.z_offset_corners) {
         const double side_margin = 15.0, back_margin = 15.0, front_margin = 25.0;
         const double free_gap    = pitch - tile;
-        auto footprint = [tile](BoundingBoxf &box, const ZOffsetPatch &pt) {
-            const BoundingBoxf3 fb = pt.flag.bounding_box();
-            box.merge(Vec2d(pt.pos + Vec2d(std::min(0.0, fb.min.x()), std::min(0.0, fb.min.y()))));
-            box.merge(Vec2d(pt.pos + Vec2d(std::max(tile, fb.max.x()), std::max(tile, fb.max.y()))));
-        };
+        auto footprint = [tile](BoundingBoxf &box, const ZOffsetPatch &pt) { box.merge(zoff_footprint(pt, tile)); };
         std::vector<ZOffsetPatch> group; // patch 1 at the origin
         BoundingBoxf           group_box, row_box;
         for (int i = 1; i <= 3; ++i) {
@@ -1470,16 +1487,22 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
             // above all that is printed. The row is finished before the first
             // corner patch, so a jam in a corner leaves it valid. Patch i keeps
             // its height and its i bars.
+            // With a second nozzle hanging left of the printing one
+            // (idle_nozzle_left) the front groups run from right to left too,
+            // so that it hangs over places not printed yet. The travel from
+            // the front left group to the front right one then passes over
+            // the first, at the lift between the patches.
             struct Corner
             {
                 const char *name;
                 Vec2d       origin;
                 bool        highest_left;
             };
-            const Corner corners[] = {{"front_left", Vec2d(x_left, y_front), false},
-                                      {"front_right", Vec2d(x_right, y_front), false},
-                                      {"back_right", Vec2d(x_right, y_back), true},
-                                      {"back_left", Vec2d(x_left, y_back), true}};
+            const bool   away_from_idle_nozzle = idle_nozzle_left > 0.;
+            const Corner corners[]             = {{"front_left", Vec2d(x_left, y_front), away_from_idle_nozzle},
+                                                  {"front_right", Vec2d(x_right, y_front), away_from_idle_nozzle},
+                                                  {"back_right", Vec2d(x_right, y_back), true},
+                                                  {"back_left", Vec2d(x_left, y_back), true}};
             for (const Corner &c : corners)
                 for (int i = 0; i <= 2; ++i) {
                     ZOffsetPatch pt = group[i];
@@ -1488,6 +1511,17 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
                     patches.push_back(std::move(pt));
                 }
             plan.corners = true;
+            // Where the idle nozzle would still come near a patch printed
+            // before while a corner patch prints, only the row is printed.
+            std::vector<BoundingBoxf> printed;
+            for (size_t i = 0; i < patches.size() && plan.corners; ++i) {
+                const BoundingBoxf box = zoff_footprint(patches[i], tile);
+                if (i >= size_t(n) && zoff_idle_nozzle_hits(box, printed, idle_nozzle_left))
+                    plan.corners = false;
+                printed.push_back(box);
+            }
+            if (!plan.corners)
+                patches.erase(patches.begin() + n, patches.end());
         }
     }
     return plan;
