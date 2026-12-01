@@ -836,6 +836,7 @@ MakerbotDevicePanel::MakerbotDevicePanel(wxWindow* parent)
     m_camera_timer.SetOwner(this, ID_CAMERA_TIMER);
     this->Bind(wxEVT_TIMER, &MakerbotDevicePanel::on_camera_tick, this, ID_CAMERA_TIMER);
     m_z_offset_send_timer.SetOwner(this, ID_Z_OFFSET_TIMER);
+    m_z_offset_slider_state = std::make_unique<kaiten::ZOffsetSlider>();
     this->Bind(wxEVT_TIMER, &MakerbotDevicePanel::on_z_offset_timer, this, ID_Z_OFFSET_TIMER);
 }
 
@@ -921,7 +922,7 @@ void MakerbotDevicePanel::update_ui_for_printer(const DynamicPrintConfig& config
     // the printer shown so far: drop it, and the value read from that printer.
     m_z_offset_send_timer.Stop();
     m_z_offset_known    = false;
-    m_z_offset_moved    = false;
+    m_z_offset_slider_state->load(0); // the new slider starts at 0
     m_z_offset_failures = 0;
     m_z_offset_last_read = {};
 
@@ -1106,6 +1107,10 @@ void MakerbotDevicePanel::build_z_offset_section() {
     };
     m_z_offset_slider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&){
         if (!m_z_offset_slider || !m_z_offset_text) return;
+        // An event that keeps the value, such as the one wxGTK sends when the
+        // thumb is released, leaves the field alone and sends nothing again.
+        if (!m_z_offset_slider_state->move(m_z_offset_slider->GetValue()))
+            return;
         if (m_z_offset_typed)
             BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset input '"
                                     << m_z_offset_text->GetValue().ToUTF8().data() << "' replaced by the slider";
@@ -1113,7 +1118,6 @@ void MakerbotDevicePanel::build_z_offset_section() {
         set_z_offset_hint(wxEmptyString, false);
         m_z_offset_text->ChangeValue(wxString::Format("%.2f",
             m_z_offset_slider->GetValue() / 100.0));
-        m_z_offset_moved           = true;
         m_z_offset_move_generation = m_ui_generation;
         m_z_offset_send_timer.StartOnce(600);
     });
@@ -1149,9 +1153,9 @@ void MakerbotDevicePanel::build_z_offset_section() {
         const int ticks = (int)std::lround(*v * 100.0);
         BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: Z offset input '" << text << "' -> " << ticks / 100.0 << " mm";
         m_z_offset_slider->SetValue(ticks);
+        m_z_offset_slider_state->load(ticks);
         m_z_offset_text->ChangeValue(wxString::Format("%.2f", ticks / 100.0));
         m_z_offset_send_timer.Stop();
-        m_z_offset_moved = false;
         m_z_offset_typed = false;
         set_z_offset_hint(wxEmptyString, false);
         sync_z_offset_to_hardware(ticks / 100.0);
@@ -1955,12 +1959,11 @@ void MakerbotDevicePanel::apply_z_offset_range(double max_mm) {
 
 void MakerbotDevicePanel::on_z_offset_timer(wxTimerEvent&) {
     // Send only a move the user made on this printer's slider since its value
-    // was loaded from the printer - never a start value.
-    if (!m_z_offset_slider || !m_z_offset_known || !m_z_offset_moved ||
-        m_z_offset_move_generation != m_ui_generation)
+    // was loaded from the printer - never a start value - and each move once.
+    if (!m_z_offset_slider || !m_z_offset_known || m_z_offset_move_generation != m_ui_generation)
         return;
-    m_z_offset_moved = false;
-    sync_z_offset_to_hardware(m_z_offset_slider->GetValue() / 100.0);
+    if (const std::optional<int> ticks = m_z_offset_slider_state->rest())
+        sync_z_offset_to_hardware(*ticks / 100.0);
 }
 
 void MakerbotDevicePanel::apply_z_offset_value(double value_mm, bool read) {
@@ -1968,8 +1971,10 @@ void MakerbotDevicePanel::apply_z_offset_value(double value_mm, bool read) {
     m_z_offset_last_read = std::chrono::steady_clock::now();
     m_z_offset_failures  = read ? 0 : m_z_offset_failures + 1;
     m_z_offset_known = read;
-    m_z_offset_moved = false;
     if (!read) {
+        // A move waiting to be sent is dropped, as with a value read.
+        if (m_z_offset_slider)
+            m_z_offset_slider_state->load(m_z_offset_slider->GetValue());
         set_z_offset_controls_enabled(false);
         return;
     }
@@ -1980,6 +1985,7 @@ void MakerbotDevicePanel::apply_z_offset_value(double value_mm, bool read) {
         if (t >  lim) t =  lim;
         if (t < -lim) t = -lim;
         m_z_offset_slider->SetValue(t);
+        m_z_offset_slider_state->load(t);
     }
     if (!m_z_offset_text)
         return;

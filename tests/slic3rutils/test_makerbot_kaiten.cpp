@@ -323,3 +323,54 @@ TEST_CASE("The Z offset field takes a decimal point or a decimal comma", "[Maker
         CHECK(*kaiten::parse_z_offset("3", 4.) == 3.);
     }
 }
+
+// The slider of the Z offset: wxGTK sends one more slider event with the same
+// value when the thumb is released, and a value was sent twice.
+TEST_CASE("Releasing the Z offset slider after it rested sends nothing more", "[MakerbotLink]")
+{
+    kaiten::ZOffsetSlider slider;
+    slider.load(0);
+    CHECK(slider.move(-5));
+    CHECK(slider.move(-10));
+    REQUIRE(slider.rest() == std::optional<int>(-10));
+    CHECK_FALSE(slider.move(-10)); // the release
+    CHECK_FALSE(slider.rest().has_value());
+}
+
+TEST_CASE("Moving the Z offset slider away and back sends the value again", "[MakerbotLink]")
+{
+    kaiten::ZOffsetSlider slider;
+    slider.load(0);
+    CHECK(slider.move(-10));
+    REQUIRE(slider.rest() == std::optional<int>(-10));
+    CHECK(slider.move(-12));
+    CHECK(slider.move(-10));
+    CHECK(slider.rest() == std::optional<int>(-10));
+}
+
+TEST_CASE("A click on the Z offset slider without a move sends nothing", "[MakerbotLink]")
+{
+    kaiten::ZOffsetSlider slider;
+    slider.load(-10);
+    CHECK_FALSE(slider.move(-10));
+    CHECK_FALSE(slider.rest().has_value());
+}
+
+TEST_CASE("A Z offset loaded from the printer is not sent", "[MakerbotLink]")
+{
+    kaiten::ZOffsetSlider slider;
+    CHECK(slider.move(-5));
+    slider.load(-10); // the printer's value arrives before the wait ran out
+    CHECK_FALSE(slider.rest().has_value());
+}
+
+TEST_CASE("Each value the Z offset slider rests on is sent once", "[MakerbotLink]")
+{
+    kaiten::ZOffsetSlider slider;
+    slider.load(0);
+    CHECK(slider.move(-5));
+    CHECK(slider.rest() == std::optional<int>(-5));
+    CHECK(slider.move(-10));
+    CHECK(slider.rest() == std::optional<int>(-10));
+    CHECK_FALSE(slider.rest().has_value());
+}

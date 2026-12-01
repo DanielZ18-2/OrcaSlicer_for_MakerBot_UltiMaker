@@ -19,7 +19,7 @@ namespace Slic3r {
 
 class DynamicPrintConfig;
 class KaitenSession;
-namespace kaiten { struct ProcessState; struct Settings; struct Request; }
+namespace kaiten { struct ProcessState; struct Settings; struct Request; class ZOffsetSlider; }
 
 namespace GUI {
 
@@ -60,7 +60,7 @@ private:
     static const int ID_Z_OFFSET_TIMER = wxID_HIGHEST + 103;
     wxTimer     m_z_offset_send_timer;
     bool        m_z_offset_known = false;          // the printer's value was read since the rebuild
-    bool        m_z_offset_moved = false;          // the slider moved since that value was loaded
+    std::unique_ptr<kaiten::ZOffsetSlider> m_z_offset_slider_state; // its last value, a move waiting to be sent
     uint64_t    m_z_offset_move_generation = 0;    // UI generation of that move
     std::chrono::steady_clock::time_point m_z_offset_last_read{}; // end of the last read
     int         m_z_offset_failures = 0;           // reads in a row without a value

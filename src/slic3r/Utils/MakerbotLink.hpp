@@ -149,6 +149,45 @@ bool transfer_fits(size_t received, long long block, size_t limit);
 // printer reports.
 std::optional<double> parse_z_offset(const std::string& text, double limit);
 
+// The Z offset slider of the device tab between two sends, in hundredths of
+// a millimetre. A slider event that keeps the last value starts no new wait
+// for a send: wxGTK sends one more event with the same value when the thumb
+// is released, and that sent the value a second time. A change does, back
+// to an earlier value too, so no input is swallowed. What Enter sends from
+// the field does not pass through here and is always sent.
+class ZOffsetSlider
+{
+public:
+    // The slider was set to `ticks` from the printer's value or from the
+    // field; nothing waits for a send.
+    void load(int ticks)
+    {
+        m_position = ticks;
+        m_moved    = false;
+    }
+    // The slider reports `ticks`: true when the wait for a send starts anew.
+    bool move(int ticks)
+    {
+        if (ticks == m_position)
+            return false;
+        m_position = ticks;
+        m_moved    = true;
+        return true;
+    }
+    // The wait ran out: the value to send, once for each move.
+    std::optional<int> rest()
+    {
+        if (!m_moved)
+            return std::nullopt;
+        m_moved = false;
+        return m_position;
+    }
+
+private:
+    int  m_position = 0;
+    bool m_moved    = false;
+};
+
 // unload_filament heats the nozzle to temperature first (conveyor
 // machine/birdwing.py: tool_index, temperature_settings). Without a
 // temperature (0 or less) the printer's own one applies.
