@@ -603,6 +603,18 @@ public:
     // Called on the GUI thread when a call failed, before the error dialog.
     void set_on_error(std::function<void(const std::string&)> on_error) { m_on_error = std::move(on_error); }
 
+    // The button behind the job: one log line when it is done or failed.
+    void set_action(std::string action) { m_action = std::move(action); }
+
+    // The calls come from the process the printer reports right before they
+    // go out, not from the state the button was enabled for. Nothing to call
+    // ends the job as done (empty_is_done) or as failed.
+    void set_plan(std::function<std::vector<kaiten::Request>(const kaiten::ProcessState&)> plan, bool empty_is_done)
+    {
+        m_plan          = std::move(plan);
+        m_empty_is_done = empty_is_done;
+    }
+
     void process(Ctl& /*ctl*/) override {
         auto* mb = dynamic_cast<MakerbotLink*>(m_host.get());
         if (!mb) { m_error = "Active printer is not a MakerbotLink host."; return; }
@@ -613,8 +625,32 @@ public:
             if (!m_session) { m_error = err; return; }
         }
 
+        if (m_plan) {
+            nlohmann::json info;
+            m_method = "get_system_information";
+            if (!m_session->call(m_method, nlohmann::json::object(), info, m_error, m_timeout_s))
+                return;
+            const kaiten::ProcessState state = kaiten::parse_process(kaiten::result_of(info));
+            m_requests = m_plan(state);
+            if (m_requests.empty()) {
+                const std::string now = state.active ? "step '" + state.step + "'" : std::string("no process");
+                m_ok = m_empty_is_done;
+                if (m_ok)
+                    m_calls.push_back("nothing left to do (" + now + ")");
+                else {
+                    m_not_offered = true;
+                    m_error       = "the printer does not offer this now (" + now + ")";
+                }
+                return;
+            }
+        }
+
         for (const kaiten::Request& request : m_requests) {
             m_method = request.method;
+            const nlohmann::json::const_iterator sub = request.params.is_object() ? request.params.find("method")
+                                                                                     : request.params.end();
+            m_calls.push_back(sub != request.params.end() && sub->is_string() ? m_method + " " + sub->get<std::string>()
+                                                                               : m_method);
             m_ok     = m_session->call(request.method, request.params, m_response, m_error, m_timeout_s);
             m_responses.push_back(m_ok ? kaiten::result_of(m_response) : nlohmann::json());
             if (!m_ok && !m_tolerate_failures)
@@ -625,7 +661,7 @@ public:
         if (m_tolerate_failures)
             m_ok = true;
         if (m_ok && m_clear_plate_after)
-            mb->clear_build_plate(*m_session);
+            m_calls.push_back(mb->clear_build_plate(*m_session) ? "build plate cleared" : "build plate not cleared");
     }
 
     void finalize(bool canceled, std::exception_ptr& eptr) override {
@@ -636,8 +672,20 @@ public:
         if (m_generation != m_panel->m_ui_generation) return;
         m_panel->set_kaiten_session(m_session);
 
-        BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: action '" << m_method
-            << "' -> " << (m_ok ? "OK" : "FAILED: " + m_error);
+        if (m_action.empty()) {
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: action '" << m_method
+                << "' -> " << (m_ok ? "OK" : "FAILED: " + m_error);
+        } else {
+            // A button: the calls it made, or where it failed and why.
+            std::string calls;
+            for (const std::string& call : m_calls)
+                calls += (calls.empty() ? "" : ", ") + call;
+            if (m_ok)
+                BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: button '" << m_action << "' -> OK: " << calls;
+            else
+                BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: button '" << m_action << "' -> FAILED"
+                                        << (m_calls.empty() ? std::string() : " at " + m_calls.back()) << ": " << m_error;
+        }
 
         if (m_ok) {
             if (m_on_results)
@@ -649,8 +697,12 @@ public:
         } else {
             if (m_on_error)
                 m_on_error(m_error);
-            wxMessageDialog(m_panel, wxString::Format(_L("Command failed: %s"), m_error.c_str()),
-                _L("Error"), wxOK | wxICON_ERROR).ShowModal();
+            // Nothing offered: the log keeps the reason with the step, the
+            // user reads that nothing was sent.
+            wxMessageDialog(m_panel,
+                            m_not_offered ? _L("The printer no longer offers this step. Nothing was sent.") :
+                                            wxString::Format(_L("Command failed: %s"), m_error.c_str()),
+                            _L("Error"), wxOK | wxICON_ERROR).ShowModal();
         }
     }
 
@@ -664,6 +716,11 @@ private:
     std::function<void(const std::vector<nlohmann::json>&)> m_on_results;
     bool m_tolerate_failures = false;
     std::string m_method; // the call that ran last, for the log
+    std::string m_action; // the button, if a button started the job
+    std::vector<std::string> m_calls; // the calls made, for the log of a button
+    std::function<std::vector<kaiten::Request>(const kaiten::ProcessState&)> m_plan;
+    bool m_empty_is_done = false;
+    bool m_not_offered = false; // the plan found nothing the printer offers: nothing was sent
     int m_timeout_s;
     wxString m_success_message;
     std::function<void(const nlohmann::json&)> m_on_result;
@@ -731,6 +788,8 @@ public:
         out.close();
         if (!out) { m_error = "Could not write " + m_target; return; }
         m_ok = true;
+        BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: printer logs saved to " << m_target << " (" << data.size()
+                                << " bytes)";
     }
 
     void finalize(bool canceled, std::exception_ptr& eptr) override {
@@ -743,9 +802,11 @@ public:
         if (m_ok)
             wxMessageDialog(m_panel, wxString::Format(_L("The printer logs were saved to\n%s"), wxString::FromUTF8(m_target)),
                             _L("Copy Logs"), wxOK | wxICON_INFORMATION).ShowModal();
-        else
+        else {
+            BOOST_LOG_TRIVIAL(info) << "MakerbotDevicePanel: copying the printer logs failed: " << m_error;
             wxMessageDialog(m_panel, wxString::Format(_L("Copying the printer logs failed: %s"), wxString::FromUTF8(m_error)),
                             _L("Copy Logs"), wxOK | wxICON_ERROR).ShowModal();
+        }
     }
 
 private:
@@ -1731,14 +1792,14 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
         start_print_with_confirmation();
         return;
     } else if (action_id == "pause") {
-        method = "process_method";
-        params["method"] = "suspend";
-        params["params"] = nlohmann::json::object();
+        requests = kaiten::process_action_requests(action_id, process);
+        if (requests.empty())
+            return;
         success_message = _L("Pause command sent to the printer.");
     } else if (action_id == "resume") {
-        method = "process_method";
-        params["method"] = "resume";
-        params["params"] = nlohmann::json::object();
+        requests = kaiten::process_action_requests(action_id, process);
+        if (requests.empty())
+            return;
         success_message = _L("Resume command sent to the printer.");
     } else if (action_id == "cancel") {
         // Destructive -> confirm before sending.
@@ -1886,6 +1947,15 @@ void MakerbotDevicePanel::execute_printer_action(const std::string& action_id) {
                                                 timeout_s, success_message, on_result, clear_plate_after);
     if (on_results)
         job->set_on_results(std::move(on_results));
+    // The buttons log one line each. Those that run a process method read
+    // the process again first, so that a step answered on the printer in
+    // the meantime is not answered a second time.
+    if (action_id == "pause" || action_id == "resume" || action_id == "cancel" || action_id == "acknowledge" ||
+        action_id == "print_again")
+        job->set_action(action_id);
+    if (action_id == "pause" || action_id == "resume" || action_id == "acknowledge" || action_id == "print_again")
+        job->set_plan([action_id](const kaiten::ProcessState& s) { return kaiten::process_action_requests(action_id, s); },
+                      action_id == "acknowledge");
     m_kaiten_worker->push(job);
 }
 

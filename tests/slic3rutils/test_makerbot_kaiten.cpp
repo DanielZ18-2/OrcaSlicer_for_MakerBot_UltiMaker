@@ -374,3 +374,55 @@ TEST_CASE("Each value the Z offset slider rests on is sent once", "[MakerbotLink
     CHECK(slider.rest() == std::optional<int>(-10));
     CHECK_FALSE(slider.rest().has_value());
 }
+
+// The buttons that run a process method read the process again just before
+// the call and send only a method the printer offers then.
+TEST_CASE("A process button sends only what the printer offers at that moment", "[MakerbotLink]")
+{
+    const auto state = [](const nlohmann::json &process) { return kaiten::parse_process(info_with(process)); };
+
+    SECTION("OK after the step was answered on the printer: nothing") {
+        CHECK(kaiten::process_action_requests("acknowledge", state(nullptr)).empty());
+        CHECK(kaiten::process_action_requests("acknowledge", state({{"step", "cleaning_up"}, {"cancelled", true}})).empty());
+    }
+    SECTION("OK on a finished job") {
+        const std::vector<kaiten::Request> r =
+            kaiten::process_action_requests("acknowledge", state({{"step", "completed"}, {"methods", {"acknowledge_completed"}}}));
+        REQUIRE(r.size() == 1);
+        CHECK(r[0].params.at("method") == "acknowledge_completed");
+    }
+    SECTION("pause and resume only in their steps") {
+        const std::vector<kaiten::Request> pause =
+            kaiten::process_action_requests("pause", state({{"step", "printing"}, {"methods", {"suspend"}}}));
+        REQUIRE(pause.size() == 1);
+        CHECK(pause[0].params.at("method") == "suspend");
+        CHECK(kaiten::process_action_requests("pause", state({{"step", "suspended"}, {"methods", {"resume"}}})).empty());
+        const std::vector<kaiten::Request> resume =
+            kaiten::process_action_requests("resume", state({{"step", "suspended"}, {"methods", {"resume"}}}));
+        REQUIRE(resume.size() == 1);
+        CHECK(resume[0].params.at("method") == "resume");
+    }
+    SECTION("print again only for a job that offers it") {
+        CHECK(kaiten::process_action_requests(
+                  "print_again", state({{"step", "completed"}, {"methods", {"acknowledge_completed"}}, {"can_print_again", true}}))
+                  .size() == 2);
+        CHECK(kaiten::process_action_requests("print_again", state(nullptr)).empty());
+    }
+    SECTION("cancel is no process method") {
+        CHECK(kaiten::process_action_requests("cancel", state({{"step", "printing"}, {"cancellable", true}})).empty());
+    }
+}
+
+// conveyor jsonrpc.py answers an exception it did not catch with code -32000,
+// "uncaught exception" and the exception's name and arguments.
+TEST_CASE("An exception the printer did not catch is reported with its name", "[MakerbotLink]")
+{
+    const nlohmann::json uncaught = {{"code", -32000},
+                                     {"message", "uncaught exception"},
+                                     {"data", {{"name", "AttributeError"}, {"args", {"'NoneType' object has no attribute 'step'"}}}}};
+    CHECK(kaiten::rpc_error_text(uncaught) ==
+          "uncaught exception (AttributeError: [\"'NoneType' object has no attribute 'step'\"])");
+    CHECK(kaiten::rpc_error_text({{"code", -32601}, {"message", "method not found"}}) == "method not found");
+    CHECK(kaiten::rpc_error_text(nlohmann::json("broken")) == "RPC error");
+    CHECK(kaiten::rpc_error_text({{"code", 1}, {"message", 5}}) == "RPC error");
+}

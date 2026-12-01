@@ -81,6 +81,17 @@ std::vector<Request> acknowledge_requests(const ProcessState& state);
 // first, as MakerBot Print does, then print_again.
 std::vector<Request> print_again_requests(const ProcessState& state);
 
+// The calls behind a button that runs a process method - "pause", "resume",
+// "acknowledge" or "print_again" - for the process the printer reports just
+// before they go out. Empty when it does not offer the step then, for
+// instance after the same step was answered on the printer itself.
+std::vector<Request> process_action_requests(const std::string& action, const ProcessState& state);
+
+// The text of a JSON-RPC error object as kaiten sends it: the message and,
+// for an exception the printer did not catch, its name and arguments
+// (conveyor jsonrpc.py: code -32000, "uncaught exception", data {name, args}).
+std::string rpc_error_text(const nlohmann::json& error);
+
 // Printer settings as MakerBot Print shows them (MB-support-plugin
 // utilities/notifications.js) and the cloud relay MakerBot Desktop sets
 // (conveyor machine/birdwing.py). has_* says whether the printer reported

@@ -159,6 +159,45 @@ std::vector<Request> print_again_requests(const ProcessState& s)
     return out;
 }
 
+std::vector<Request> process_action_requests(const std::string& action, const ProcessState& s)
+{
+    const Controls c = controls_for(s);
+    if (action == "pause" && c.pause)
+        return {process_method_request("suspend")};
+    if (action == "resume" && c.resume)
+        return {process_method_request("resume")};
+    if (action == "acknowledge")
+        return acknowledge_requests(s);
+    if (action == "print_again" && c.print_again)
+        return print_again_requests(s);
+    return {};
+}
+
+std::string rpc_error_text(const nlohmann::json& error)
+{
+    if (!error.is_object())
+        return "RPC error";
+    const auto  message = error.find("message");
+    std::string text    = message != error.end() && message->is_string() ? message->get<std::string>()
+                                                                          : std::string("RPC error");
+    const auto  data    = error.find("data");
+    if (data == error.end() || data->is_null())
+        return text;
+    std::string detail;
+    if (data->is_object()) {
+        const auto name = data->find("name");
+        if (name != data->end() && name->is_string())
+            detail = name->get<std::string>();
+        const auto args = data->find("args");
+        if (args != data->end() && !args->is_null())
+            detail += (detail.empty() ? "" : ": ") + args->dump();
+    } else
+        detail = data->is_string() ? data->get<std::string>() : data->dump();
+    if (detail.size() > 300)
+        detail = detail.substr(0, 300) + "...";
+    return detail.empty() ? text : text + " (" + detail + ")";
+}
+
 static bool read_bool(const nlohmann::json& v, bool& out)
 {
     if (v.is_boolean()) { out = v.get<bool>(); return true; }
@@ -673,9 +712,7 @@ bool KaitenSession::call(const std::string& method, const nlohmann::json& params
 
             out = std::move(msg);
             if (out.contains("error") && !out["error"].is_null()) {
-                error = out["error"].is_object()
-                            ? out["error"].value("message", "RPC error")
-                            : std::string("RPC error");
+                error = kaiten::rpc_error_text(out["error"]);
                 return false;
             }
             return true;
