@@ -144,12 +144,14 @@ TEST_CASE("The UltiMaker flavors name the file type their export writes", "[Ulti
 
 TEST_CASE("An S-line print becomes a .ufp package that starts with the Griffin header", "[UltimakerUFPExport]")
 {
-    // The machine as Cura names it in TARGET_MACHINE.NAME.
+    // The machine as Cura names it in TARGET_MACHINE.NAME (machine_name of
+    // resources/definitions/ultimaker_*.def.json; the S6 is an S8 with its own).
     const auto [flavor, machine, cura_machine] = GENERATE(table<std::string, std::string, std::string>({
         {"griffin", "UltiMaker S5", "Ultimaker S5"},
+        {"cheetah", "UltiMaker S6", "Ultimaker S6"},
         {"cheetah", "UltiMaker S8", "Ultimaker S8"},
     }));
-    DYNAMIC_SECTION("gcode_flavor " << flavor) {
+    DYNAMIC_SECTION("gcode_flavor " << flavor << ", " << machine) {
         ScopedTemporaryDir dir;
         const std::string  gcode_path = (dir.path() / "cube.gcode").string();
         Print              print;
