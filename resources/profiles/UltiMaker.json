@@ -78,6 +78,10 @@
 			"sub_path": "machine/SSERIES/UltiMaker S5.json"
 		},
 		{
+			"name": "UltiMaker S6",
+			"sub_path": "machine/SSERIES/UltiMaker S6.json"
+		},
+		{
 			"name": "UltiMaker S7",
 			"sub_path": "machine/SSERIES/UltiMaker S7.json"
 		},
@@ -174,6 +178,10 @@
 		{
 			"name": "0.06mm Ultra Fine @UltiMaker S5 0.25 nozzle",
 			"sub_path": "process/SSERIES/0.06mm Ultra Fine @UltiMaker S5 0.25 nozzle.json"
+		},
+		{
+			"name": "0.06mm Ultra Fine @UltiMaker S6 0.25 nozzle",
+			"sub_path": "process/SSERIES/0.06mm Ultra Fine @UltiMaker S6 0.25 nozzle.json"
 		},
 		{
 			"name": "0.06mm Ultra Fine @UltiMaker S7 0.25 nozzle",
@@ -308,6 +316,14 @@
 			"sub_path": "process/SSERIES/0.08mm Extra Fine @UltiMaker S5 0.4 nozzle.json"
 		},
 		{
+			"name": "0.08mm Extra Fine @UltiMaker S6 0.25 nozzle",
+			"sub_path": "process/SSERIES/0.08mm Extra Fine @UltiMaker S6 0.25 nozzle.json"
+		},
+		{
+			"name": "0.08mm Extra Fine @UltiMaker S6 0.4 nozzle",
+			"sub_path": "process/SSERIES/0.08mm Extra Fine @UltiMaker S6 0.4 nozzle.json"
+		},
+		{
 			"name": "0.08mm Extra Fine @UltiMaker S7 0.25 nozzle",
 			"sub_path": "process/SSERIES/0.08mm Extra Fine @UltiMaker S7 0.25 nozzle.json"
 		},
@@ -376,6 +392,10 @@
 			"sub_path": "process/SSERIES/0.10mm Extra Fine @UltiMaker S5 0.25 nozzle.json"
 		},
 		{
+			"name": "0.10mm Extra Fine @UltiMaker S6 0.25 nozzle",
+			"sub_path": "process/SSERIES/0.10mm Extra Fine @UltiMaker S6 0.25 nozzle.json"
+		},
+		{
 			"name": "0.10mm Extra Fine @UltiMaker S7 0.25 nozzle",
 			"sub_path": "process/SSERIES/0.10mm Extra Fine @UltiMaker S7 0.25 nozzle.json"
 		},
@@ -394,6 +414,10 @@
 		{
 			"name": "0.12mm Extra Fine @UltiMaker S5 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.12mm Extra Fine @UltiMaker S5 0.6 nozzle.json"
+		},
+		{
+			"name": "0.12mm Extra Fine @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.12mm Extra Fine @UltiMaker S6 0.6 nozzle.json"
 		},
 		{
 			"name": "0.12mm Extra Fine @UltiMaker S7 0.6 nozzle",
@@ -564,6 +588,14 @@
 			"sub_path": "process/SSERIES/0.12mm Fine @UltiMaker S5 0.4 nozzle.json"
 		},
 		{
+			"name": "0.12mm Fine @UltiMaker S6 0.25 nozzle",
+			"sub_path": "process/SSERIES/0.12mm Fine @UltiMaker S6 0.25 nozzle.json"
+		},
+		{
+			"name": "0.12mm Fine @UltiMaker S6 0.4 nozzle",
+			"sub_path": "process/SSERIES/0.12mm Fine @UltiMaker S6 0.4 nozzle.json"
+		},
+		{
 			"name": "0.12mm Fine @UltiMaker S7 0.25 nozzle",
 			"sub_path": "process/SSERIES/0.12mm Fine @UltiMaker S7 0.25 nozzle.json"
 		},
@@ -606,6 +638,10 @@
 		{
 			"name": "0.16mm Fine @UltiMaker S5 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.16mm Fine @UltiMaker S5 0.6 nozzle.json"
+		},
+		{
+			"name": "0.16mm Fine @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.16mm Fine @UltiMaker S6 0.6 nozzle.json"
 		},
 		{
 			"name": "0.16mm Fine @UltiMaker S7 0.6 nozzle",
@@ -824,6 +860,18 @@
 			"sub_path": "process/SSERIES/0.16mm Optimal @UltiMaker S5 0.8 nozzle.json"
 		},
 		{
+			"name": "0.16mm Optimal @UltiMaker S6 0.25 nozzle",
+			"sub_path": "process/SSERIES/0.16mm Optimal @UltiMaker S6 0.25 nozzle.json"
+		},
+		{
+			"name": "0.16mm Optimal @UltiMaker S6 0.4 nozzle",
+			"sub_path": "process/SSERIES/0.16mm Optimal @UltiMaker S6 0.4 nozzle.json"
+		},
+		{
+			"name": "0.16mm Optimal @UltiMaker S6 0.8 nozzle",
+			"sub_path": "process/SSERIES/0.16mm Optimal @UltiMaker S6 0.8 nozzle.json"
+		},
+		{
 			"name": "0.16mm Optimal @UltiMaker S7 0.25 nozzle",
 			"sub_path": "process/SSERIES/0.16mm Optimal @UltiMaker S7 0.25 nozzle.json"
 		},
@@ -860,6 +908,10 @@
 			"sub_path": "process/SSERIES/0.18mm Fine @UltiMaker S5 0.6 nozzle.json"
 		},
 		{
+			"name": "0.18mm Fine @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.18mm Fine @UltiMaker S6 0.6 nozzle.json"
+		},
+		{
 			"name": "0.18mm Fine @UltiMaker S7 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.18mm Fine @UltiMaker S7 0.6 nozzle.json"
 		},
@@ -878,6 +930,10 @@
 		{
 			"name": "0.20mm Optimal @UltiMaker S5 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.20mm Optimal @UltiMaker S5 0.6 nozzle.json"
+		},
+		{
+			"name": "0.20mm Optimal @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.20mm Optimal @UltiMaker S6 0.6 nozzle.json"
 		},
 		{
 			"name": "0.20mm Optimal @UltiMaker S7 0.6 nozzle",
@@ -1046,6 +1102,18 @@
 		{
 			"name": "0.20mm Standard @UltiMaker S5 0.8 nozzle",
 			"sub_path": "process/SSERIES/0.20mm Standard @UltiMaker S5 0.8 nozzle.json"
+		},
+		{
+			"name": "0.20mm Standard @UltiMaker S6 0.25 nozzle",
+			"sub_path": "process/SSERIES/0.20mm Standard @UltiMaker S6 0.25 nozzle.json"
+		},
+		{
+			"name": "0.20mm Standard @UltiMaker S6 0.4 nozzle",
+			"sub_path": "process/SSERIES/0.20mm Standard @UltiMaker S6 0.4 nozzle.json"
+		},
+		{
+			"name": "0.20mm Standard @UltiMaker S6 0.8 nozzle",
+			"sub_path": "process/SSERIES/0.20mm Standard @UltiMaker S6 0.8 nozzle.json"
 		},
 		{
 			"name": "0.20mm Standard @UltiMaker S7 0.4 nozzle",
@@ -1228,6 +1296,14 @@
 			"sub_path": "process/SSERIES/0.24mm Draft @UltiMaker S5 0.8 nozzle.json"
 		},
 		{
+			"name": "0.24mm Draft @UltiMaker S6 0.4 nozzle",
+			"sub_path": "process/SSERIES/0.24mm Draft @UltiMaker S6 0.4 nozzle.json"
+		},
+		{
+			"name": "0.24mm Draft @UltiMaker S6 0.8 nozzle",
+			"sub_path": "process/SSERIES/0.24mm Draft @UltiMaker S6 0.8 nozzle.json"
+		},
+		{
 			"name": "0.24mm Draft @UltiMaker S7 0.4 nozzle",
 			"sub_path": "process/SSERIES/0.24mm Draft @UltiMaker S7 0.4 nozzle.json"
 		},
@@ -1254,6 +1330,10 @@
 		{
 			"name": "0.24mm Optimal @UltiMaker S5 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.24mm Optimal @UltiMaker S5 0.6 nozzle.json"
+		},
+		{
+			"name": "0.24mm Optimal @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.24mm Optimal @UltiMaker S6 0.6 nozzle.json"
 		},
 		{
 			"name": "0.24mm Optimal @UltiMaker S7 0.6 nozzle",
@@ -1424,6 +1504,14 @@
 			"sub_path": "process/SSERIES/0.28mm Draft @UltiMaker S5 0.8 nozzle.json"
 		},
 		{
+			"name": "0.28mm Draft @UltiMaker S6 0.4 nozzle",
+			"sub_path": "process/SSERIES/0.28mm Draft @UltiMaker S6 0.4 nozzle.json"
+		},
+		{
+			"name": "0.28mm Draft @UltiMaker S6 0.8 nozzle",
+			"sub_path": "process/SSERIES/0.28mm Draft @UltiMaker S6 0.8 nozzle.json"
+		},
+		{
 			"name": "0.28mm Draft @UltiMaker S7 0.4 nozzle",
 			"sub_path": "process/SSERIES/0.28mm Draft @UltiMaker S7 0.4 nozzle.json"
 		},
@@ -1452,6 +1540,10 @@
 			"sub_path": "process/SSERIES/0.28mm Standard @UltiMaker S5 0.6 nozzle.json"
 		},
 		{
+			"name": "0.28mm Standard @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.28mm Standard @UltiMaker S6 0.6 nozzle.json"
+		},
+		{
 			"name": "0.28mm Standard @UltiMaker S7 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.28mm Standard @UltiMaker S7 0.6 nozzle.json"
 		},
@@ -1470,6 +1562,10 @@
 		{
 			"name": "0.30mm Standard @UltiMaker S5 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.30mm Standard @UltiMaker S5 0.6 nozzle.json"
+		},
+		{
+			"name": "0.30mm Standard @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.30mm Standard @UltiMaker S6 0.6 nozzle.json"
 		},
 		{
 			"name": "0.30mm Standard @UltiMaker S7 0.6 nozzle",
@@ -1576,6 +1672,18 @@
 			"sub_path": "process/SSERIES/0.32mm Draft @UltiMaker S5 0.8 nozzle.json"
 		},
 		{
+			"name": "0.32mm Draft @UltiMaker S6 0.4 nozzle",
+			"sub_path": "process/SSERIES/0.32mm Draft @UltiMaker S6 0.4 nozzle.json"
+		},
+		{
+			"name": "0.32mm Draft @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.32mm Draft @UltiMaker S6 0.6 nozzle.json"
+		},
+		{
+			"name": "0.32mm Draft @UltiMaker S6 0.8 nozzle",
+			"sub_path": "process/SSERIES/0.32mm Draft @UltiMaker S6 0.8 nozzle.json"
+		},
+		{
 			"name": "0.32mm Draft @UltiMaker S7 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.32mm Draft @UltiMaker S7 0.6 nozzle.json"
 		},
@@ -1648,6 +1756,10 @@
 			"sub_path": "process/SSERIES/0.36mm Draft @UltiMaker S5 0.6 nozzle.json"
 		},
 		{
+			"name": "0.36mm Draft @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.36mm Draft @UltiMaker S6 0.6 nozzle.json"
+		},
+		{
 			"name": "0.36mm Draft @UltiMaker S7 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.36mm Draft @UltiMaker S7 0.6 nozzle.json"
 		},
@@ -1702,6 +1814,10 @@
 		{
 			"name": "0.40mm Coarse @UltiMaker S5 0.8 nozzle",
 			"sub_path": "process/SSERIES/0.40mm Coarse @UltiMaker S5 0.8 nozzle.json"
+		},
+		{
+			"name": "0.40mm Coarse @UltiMaker S6 0.8 nozzle",
+			"sub_path": "process/SSERIES/0.40mm Coarse @UltiMaker S6 0.8 nozzle.json"
 		},
 		{
 			"name": "0.40mm Coarse @UltiMaker S7 0.8 nozzle",
@@ -1764,6 +1880,10 @@
 			"sub_path": "process/SSERIES/0.42mm Draft @UltiMaker S5 0.6 nozzle.json"
 		},
 		{
+			"name": "0.42mm Draft @UltiMaker S6 0.6 nozzle",
+			"sub_path": "process/SSERIES/0.42mm Draft @UltiMaker S6 0.6 nozzle.json"
+		},
+		{
 			"name": "0.42mm Draft @UltiMaker S7 0.6 nozzle",
 			"sub_path": "process/SSERIES/0.42mm Draft @UltiMaker S7 0.6 nozzle.json"
 		},
@@ -1818,6 +1938,10 @@
 		{
 			"name": "0.48mm Coarse @UltiMaker S5 0.8 nozzle",
 			"sub_path": "process/SSERIES/0.48mm Coarse @UltiMaker S5 0.8 nozzle.json"
+		},
+		{
+			"name": "0.48mm Coarse @UltiMaker S6 0.8 nozzle",
+			"sub_path": "process/SSERIES/0.48mm Coarse @UltiMaker S6 0.8 nozzle.json"
 		},
 		{
 			"name": "0.48mm Coarse @UltiMaker S7 0.8 nozzle",
@@ -1880,6 +2004,10 @@
 			"sub_path": "process/SSERIES/0.56mm Coarse @UltiMaker S5 0.8 nozzle.json"
 		},
 		{
+			"name": "0.56mm Coarse @UltiMaker S6 0.8 nozzle",
+			"sub_path": "process/SSERIES/0.56mm Coarse @UltiMaker S6 0.8 nozzle.json"
+		},
+		{
 			"name": "0.56mm Coarse @UltiMaker S7 0.8 nozzle",
 			"sub_path": "process/SSERIES/0.56mm Coarse @UltiMaker S7 0.8 nozzle.json"
 		},
@@ -1890,6 +2018,10 @@
 		{
 			"name": "0.56mm Draft @UltiMaker Factor 4 0.8 nozzle",
 			"sub_path": "process/Factor/0.56mm Draft @UltiMaker Factor 4 0.8 nozzle.json"
+		},
+		{
+			"name": "0.64mm Coarse @UltiMaker S6 0.8 nozzle",
+			"sub_path": "process/SSERIES/0.64mm Coarse @UltiMaker S6 0.8 nozzle.json"
 		},
 		{
 			"name": "0.64mm Coarse @UltiMaker S8 0.8 nozzle",
@@ -2046,6 +2178,10 @@
 			"sub_path": "filament/SSERIES/Generic ABS @UltiMaker S5.json"
 		},
 		{
+			"name": "Generic ABS @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic ABS @UltiMaker S6.json"
+		},
+		{
 			"name": "Generic ABS @UltiMaker S7",
 			"sub_path": "filament/SSERIES/Generic ABS @UltiMaker S7.json"
 		},
@@ -2134,6 +2270,10 @@
 			"sub_path": "filament/SSERIES/Generic ASA @UltiMaker S5.json"
 		},
 		{
+			"name": "Generic ASA @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic ASA @UltiMaker S6.json"
+		},
+		{
 			"name": "Generic ASA @UltiMaker S7",
 			"sub_path": "filament/SSERIES/Generic ASA @UltiMaker S7.json"
 		},
@@ -2164,6 +2304,10 @@
 		{
 			"name": "Generic BVOH @UltiMaker S5",
 			"sub_path": "filament/SSERIES/Generic BVOH @UltiMaker S5.json"
+		},
+		{
+			"name": "Generic BVOH @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic BVOH @UltiMaker S6.json"
 		},
 		{
 			"name": "Generic BVOH @UltiMaker S7",
@@ -2246,6 +2390,10 @@
 			"sub_path": "filament/SSERIES/Generic CoPE @UltiMaker S5.json"
 		},
 		{
+			"name": "Generic CoPE @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic CoPE @UltiMaker S6.json"
+		},
+		{
 			"name": "Generic CoPE @UltiMaker S7",
 			"sub_path": "filament/SSERIES/Generic CoPE @UltiMaker S7.json"
 		},
@@ -2324,6 +2472,10 @@
 		{
 			"name": "Generic PA @UltiMaker S5",
 			"sub_path": "filament/SSERIES/Generic PA @UltiMaker S5.json"
+		},
+		{
+			"name": "Generic PA @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic PA @UltiMaker S6.json"
 		},
 		{
 			"name": "Generic PA @UltiMaker S7",
@@ -2422,6 +2574,10 @@
 			"sub_path": "filament/SSERIES/Generic PETG @UltiMaker S5.json"
 		},
 		{
+			"name": "Generic PETG @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic PETG @UltiMaker S6.json"
+		},
+		{
 			"name": "Generic PETG @UltiMaker S7",
 			"sub_path": "filament/SSERIES/Generic PETG @UltiMaker S7.json"
 		},
@@ -2502,6 +2658,10 @@
 			"sub_path": "filament/SSERIES/Generic PLA @UltiMaker S5.json"
 		},
 		{
+			"name": "Generic PLA @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic PLA @UltiMaker S6.json"
+		},
+		{
 			"name": "Generic PLA @UltiMaker S7",
 			"sub_path": "filament/SSERIES/Generic PLA @UltiMaker S7.json"
 		},
@@ -2570,6 +2730,10 @@
 			"sub_path": "filament/SSERIES/Generic PP @UltiMaker S5.json"
 		},
 		{
+			"name": "Generic PP @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic PP @UltiMaker S6.json"
+		},
+		{
 			"name": "Generic PP @UltiMaker S7",
 			"sub_path": "filament/SSERIES/Generic PP @UltiMaker S7.json"
 		},
@@ -2616,6 +2780,10 @@
 		{
 			"name": "Generic PVA @UltiMaker S5",
 			"sub_path": "filament/SSERIES/Generic PVA @UltiMaker S5.json"
+		},
+		{
+			"name": "Generic PVA @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic PVA @UltiMaker S6.json"
 		},
 		{
 			"name": "Generic PVA @UltiMaker S7",
@@ -2706,6 +2874,10 @@
 			"sub_path": "filament/SSERIES/Generic TPU @UltiMaker S5.json"
 		},
 		{
+			"name": "Generic TPU @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic TPU @UltiMaker S6.json"
+		},
+		{
 			"name": "Generic TPU @UltiMaker S7",
 			"sub_path": "filament/SSERIES/Generic TPU @UltiMaker S7.json"
 		},
@@ -2784,6 +2956,10 @@
 		{
 			"name": "Generic PLA Silk @UltiMaker S5",
 			"sub_path": "filament/SSERIES/Generic PLA Silk @UltiMaker S5.json"
+		},
+		{
+			"name": "Generic PLA Silk @UltiMaker S6",
+			"sub_path": "filament/SSERIES/Generic PLA Silk @UltiMaker S6.json"
 		},
 		{
 			"name": "Generic PLA Silk @UltiMaker S7",
@@ -3042,6 +3218,22 @@
 		{
 			"name": "UltiMaker S5 0.8 nozzle",
 			"sub_path": "machine/SSERIES/UltiMaker S5 0.8 nozzle.json"
+		},
+		{
+			"name": "UltiMaker S6 0.25 nozzle",
+			"sub_path": "machine/SSERIES/UltiMaker S6 0.25 nozzle.json"
+		},
+		{
+			"name": "UltiMaker S6 0.4 nozzle",
+			"sub_path": "machine/SSERIES/UltiMaker S6 0.4 nozzle.json"
+		},
+		{
+			"name": "UltiMaker S6 0.6 nozzle",
+			"sub_path": "machine/SSERIES/UltiMaker S6 0.6 nozzle.json"
+		},
+		{
+			"name": "UltiMaker S6 0.8 nozzle",
+			"sub_path": "machine/SSERIES/UltiMaker S6 0.8 nozzle.json"
 		},
 		{
 			"name": "UltiMaker S7 0.25 nozzle",

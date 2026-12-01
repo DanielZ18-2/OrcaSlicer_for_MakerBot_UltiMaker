@@ -1,0 +1,74 @@
+{
+	"type": "process",
+	"name": "0.48mm Coarse @UltiMaker S6 0.8 nozzle",
+	"inherits": "fdm_process_ultimaker_common",
+	"from": "system",
+	"setting_id": "W604hBhrvakLwFBH",
+	"instantiation": "true",
+	"layer_height": "0.48",
+	"initial_layer_print_height": "0.48",
+	"compatible_printers": [
+		"UltiMaker S6 0.8 nozzle"
+	],
+	"bottom_shell_layers": "3",
+	"bottom_shell_thickness": "1.44",
+	"top_shell_layers": "4",
+	"top_shell_thickness": "1.92",
+	"line_width": "0.80",
+	"outer_wall_line_width": "0.72",
+	"inner_wall_line_width": "0.80",
+	"sparse_infill_line_width": "0.80",
+	"internal_solid_infill_line_width": "0.80",
+	"top_surface_line_width": "0.80",
+	"support_line_width": "0.76",
+	"initial_layer_line_width": "0.88",
+	"outer_wall_speed": "60",
+	"inner_wall_speed": "150",
+	"travel_speed": "500",
+	"bridge_speed": "15",
+	"sparse_infill_speed": "150",
+	"internal_solid_infill_speed": "150",
+	"gap_infill_speed": "17",
+	"top_surface_speed": "20",
+	"support_speed": "24",
+	"initial_layer_speed": "30",
+	"initial_layer_travel_speed": "100",
+	"default_acceleration": "20000",
+	"outer_wall_acceleration": "2500",
+	"inner_wall_acceleration": "20000",
+	"bridge_acceleration": "0",
+	"sparse_infill_acceleration": "20000",
+	"internal_solid_infill_acceleration": "20000",
+	"travel_acceleration": "10000",
+	"initial_layer_acceleration": "2000",
+	"initial_layer_travel_acceleration": "2000",
+	"top_surface_acceleration": "10000",
+	"initial_layer_infill_speed": "20",
+	"cheetah_default_jerk": [
+		"10000"
+	],
+	"cheetah_outer_wall_jerk": [
+		"2000"
+	],
+	"cheetah_inner_wall_jerk": [
+		"10000"
+	],
+	"cheetah_infill_jerk": [
+		"10000"
+	],
+	"cheetah_top_surface_jerk": [
+		"10000"
+	],
+	"cheetah_initial_layer_jerk": [
+		"5000"
+	],
+	"cheetah_travel_jerk": [
+		"10000"
+	],
+	"cheetah_initial_layer_travel_jerk": [
+		"10000"
+	],
+	"brim_type": "outer_only",
+	"brim_width": "3",
+	"skirt_loops": "0"
+}

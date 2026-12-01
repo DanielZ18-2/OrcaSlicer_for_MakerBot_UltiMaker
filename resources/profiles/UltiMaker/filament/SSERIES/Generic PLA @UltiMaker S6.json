@@ -1,0 +1,69 @@
+{
+	"type": "filament",
+	"name": "Generic PLA @UltiMaker S6",
+	"inherits": "fdm_filament_pla",
+	"from": "system",
+	"setting_id": "qxLMeuIaipCFw6hk",
+	"filament_id": "OFDSrzZ8",
+	"instantiation": "true",
+	"filament_type": [
+		"PLA"
+	],
+	"enable_pressure_advance": [
+		"1"
+	],
+	"pressure_advance": [
+		"0.75"
+	],
+	"compatible_printers": [
+		"UltiMaker S6 0.25 nozzle",
+		"UltiMaker S6 0.4 nozzle",
+		"UltiMaker S6 0.6 nozzle",
+		"UltiMaker S6 0.8 nozzle"
+	],
+	"nozzle_temperature": [
+		"200"
+	],
+	"nozzle_temperature_initial_layer": [
+		"200"
+	],
+	"filament_diameter": [
+		"2.85"
+	],
+	"cool_plate_temp": [
+		"0"
+	],
+	"cool_plate_temp_initial_layer": [
+		"0"
+	],
+	"hot_plate_temp": [
+		"60"
+	],
+	"hot_plate_temp_initial_layer": [
+		"60"
+	],
+	"textured_plate_temp": [
+		"60"
+	],
+	"textured_plate_temp_initial_layer": [
+		"60"
+	],
+	"filament_max_volumetric_speed": [
+		"12.0"
+	],
+	"fan_min_speed": [
+		"100"
+	],
+	"fan_max_speed": [
+		"100"
+	],
+	"overhang_fan_speed": [
+		"100"
+	],
+	"slow_down_layer_time": [
+		"5"
+	],
+	"slow_down_min_speed": [
+		"18"
+	]
+}

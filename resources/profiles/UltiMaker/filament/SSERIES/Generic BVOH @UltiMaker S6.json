@@ -1,0 +1,69 @@
+{
+	"type": "filament",
+	"name": "Generic BVOH @UltiMaker S6",
+	"inherits": "fdm_filament_bvoh",
+	"from": "system",
+	"setting_id": "hmbJ5SZAkO8Oe209",
+	"filament_id": "OFo2UF2C",
+	"instantiation": "true",
+	"filament_type": [
+		"BVOH"
+	],
+	"compatible_printers": [
+		"UltiMaker S6 0.25 nozzle",
+		"UltiMaker S6 0.4 nozzle",
+		"UltiMaker S6 0.6 nozzle",
+		"UltiMaker S6 0.8 nozzle"
+	],
+	"filament_diameter": [
+		"2.85"
+	],
+	"filament_max_volumetric_speed": [
+		"12.0"
+	],
+	"fan_min_speed": [
+		"88"
+	],
+	"fan_max_speed": [
+		"88"
+	],
+	"overhang_fan_speed": [
+		"88"
+	],
+	"slow_down_layer_time": [
+		"5"
+	],
+	"slow_down_min_speed": [
+		"18"
+	],
+	"cool_plate_temp": [
+		"0"
+	],
+	"cool_plate_temp_initial_layer": [
+		"0"
+	],
+	"nozzle_temperature": [
+		"210"
+	],
+	"nozzle_temperature_initial_layer": [
+		"210"
+	],
+	"hot_plate_temp": [
+		"60"
+	],
+	"hot_plate_temp_initial_layer": [
+		"60"
+	],
+	"textured_plate_temp": [
+		"60"
+	],
+	"textured_plate_temp_initial_layer": [
+		"60"
+	],
+	"enable_pressure_advance": [
+		"1"
+	],
+	"pressure_advance": [
+		"0.75"
+	]
+}

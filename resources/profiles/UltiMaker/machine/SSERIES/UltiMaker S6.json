@@ -1,0 +1,13 @@
+{
+    "type": "machine_model",
+    "name": "UltiMaker S6",
+    "model_id": "UltiMaker S6",
+    "nozzle_diameter": "0.25;0.4;0.6;0.8",
+    "machine_tech": "FFF",
+    "family": "SSERIES",
+    "vendor": "UltiMaker",
+    "bed_model": "ultimaker_S6.stl",
+    "bed_texture": "ultimaker_s6_texture.png",
+    "hotend_model": "",
+    "default_materials": "Generic PLA @UltiMaker S6;Generic PETG @UltiMaker S6;Generic ABS @UltiMaker S6;Generic ASA @UltiMaker S6;Generic PLA Silk @UltiMaker S6;Generic BVOH @UltiMaker S6;Generic CoPE @UltiMaker S6;Generic PA @UltiMaker S6;Generic PP @UltiMaker S6;Generic PVA @UltiMaker S6;Generic TPU @UltiMaker S6"
+}

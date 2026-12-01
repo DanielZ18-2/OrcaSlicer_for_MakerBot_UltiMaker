@@ -1,0 +1,131 @@
+{
+	"type": "machine",
+	"name": "UltiMaker S6 0.4 nozzle",
+	"inherits": "fdm_ultimaker_sseries_common",
+	"from": "system",
+	"setting_id": "ZXDnQpA7JZx6sAih",
+	"instantiation": "true",
+	"model_id": "UltiMaker S6",
+	"gcode_flavor": "cheetah",
+	"printer_model": "UltiMaker S6",
+	"printer_variant": "0.4",
+	"default_print_profile": "0.20mm Standard @UltiMaker S6 0.4 nozzle",
+	"default_filament_profile": [
+		"Generic PLA @UltiMaker S6",
+		"Generic PLA @UltiMaker S6"
+	],
+	"nozzle_diameter": [
+		"0.4",
+		"0.4"
+	],
+	"nozzle_type": [
+		"brass",
+		"brass"
+	],
+	"extruder_type": [
+		"Bowden"
+	],
+	"extruder_variant_list": [
+		"Bowden Standard",
+		"Bowden Standard"
+	],
+	"printer_extruder_variant": [
+		"Bowden Standard",
+		"Bowden Standard"
+	],
+	"printer_extruder_id": [
+		"1",
+		"2"
+	],
+	"z_offset": [
+		"0",
+		"0"
+	],
+	"host_type": "ultimaker",
+	"printer_vendor": "UltiMaker",
+	"makerbot_bot_type": "",
+	"printer_structure": "corexy",
+	"support_multi_bed_types": "1",
+	"printable_area": [
+		"0x0",
+		"330x0",
+		"330x240",
+		"0x240"
+	],
+	"printable_height": "300",
+	"min_layer_height": [
+		"0.08",
+		"0.08"
+	],
+	"max_layer_height": [
+		"0.32",
+		"0.32"
+	],
+	"thumbnails": "300x300/PNG",
+	"machine_max_acceleration_extruding": [
+		"5000",
+		"5000",
+		"5000",
+		"5000"
+	],
+	"machine_max_acceleration_retracting": [
+		"5000",
+		"5000",
+		"5000",
+		"5000"
+	],
+	"machine_max_speed_e": [
+		"45",
+		"45",
+		"45",
+		"45"
+	],
+	"machine_max_acceleration_x": [
+		"50000",
+		"50000",
+		"50000",
+		"50000"
+	],
+	"machine_max_acceleration_y": [
+		"50000",
+		"50000",
+		"50000",
+		"50000"
+	],
+	"machine_max_speed_x": [
+		"500",
+		"500",
+		"500",
+		"500"
+	],
+	"machine_max_speed_y": [
+		"500",
+		"500",
+		"500",
+		"500"
+	],
+	"machine_start_gcode": "; UltiMaker start as in Cura: the printer heats from the header, G280 primes\nM213 U0.1 ;undercut 0.1mm\n{if is_extruder_used[0]}M109 T0 S{nozzle_temperature_initial_layer[0]}\nT0\nG280 S1\n{endif}{if is_extruder_used[1]}M109 T1 S{nozzle_temperature_initial_layer[1]}\nT1\nG280 S1\n{endif}T{initial_extruder}",
+	"machine_end_gcode": "",
+	"default_bed_type": "3",
+	"retraction_length": [
+		"6.5",
+		"6.5"
+	],
+	"retract_length_toolchange": [
+		"16",
+		"16"
+	],
+	"deretraction_speed": [
+		"30",
+		"30"
+	],
+	"retract_restart_extra": [
+		"0",
+		"0"
+	],
+	"retraction_speed": [
+		"45",
+		"45"
+	],
+	"single_extruder_multi_material": "0"
+}
