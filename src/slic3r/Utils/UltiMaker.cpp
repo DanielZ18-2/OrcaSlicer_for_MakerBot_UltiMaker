@@ -13,6 +13,8 @@
 #include <ctime>
 #include <boost/format.hpp>
 #include <boost/log/trivial.hpp>
+#include <boost/nowide/cstdio.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <boost/property_tree/ptree.hpp>
 #include <boost/property_tree/json_parser.hpp>
 
@@ -31,6 +33,7 @@
 
 #include "PrintHost.hpp"
 #include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/format.hpp"
@@ -492,7 +495,9 @@ std::string UltiMaker::test_auth() const {
 
 int UltiMaker::getPrintTime(std::string filepath) const {
 	// Get the total print time in seconds from the provided gcode filepath
-	std::ifstream file_in(filepath);
+	// MakerBot / UltiMaker Fork: the path is UTF-8; boost::nowide opens it as
+	// such on Windows too (a temporary file under a user name with umlauts).
+	boost::nowide::ifstream file_in(filepath);
 	std::string line;
 	int ret = 0;
 	bool found = false;
@@ -537,8 +542,9 @@ bool UltiMaker::makeGriffinCompatible(std::string filepath) const {
 
 	// Opening and modifying files code was modified from https://www.w3resource.com/cpp-exercises/file-handling/cpp-file-handling-exercise-6.php
 	std::string file_temp = filepath+".temp";
-	std::ifstream file_in(filepath);
-	std::ofstream file_out(file_temp);
+	// MakerBot / UltiMaker Fork: UTF-8 paths, see getPrintTime().
+	boost::nowide::ifstream file_in(filepath);
+	boost::nowide::ofstream file_out(file_temp);
 	std::string line;
 	bool write_on = false;
 
@@ -576,9 +582,15 @@ bool UltiMaker::makeGriffinCompatible(std::string filepath) const {
 	file_out.close();
 
 	// Now replace the upload file with the temp one
-	std::remove(filepath.c_str());
-	std::rename(file_temp.c_str(), filepath.c_str());
-	// boost::filesystem::copy_file(file_temp, filepath); // replacement of the above line to keep in /tmp/
+	// MakerBot / UltiMaker Fork: rename_file() takes the UTF-8 path on every
+	// system and replaces the old file. std::remove and std::rename read the
+	// path in the ANSI code page on Windows, and a failure went unnoticed,
+	// leaving the upload without its file.
+	if (const std::error_code ec = rename_file(file_temp, filepath)) {
+		BOOST_LOG_TRIVIAL(error) << boost::format("UltiMaker: could not replace %1% with %2%: %3%") % filepath % file_temp % ec.message();
+		boost::nowide::remove(file_temp.c_str());
+		return false;
+	}
 	return true;
 }
 
@@ -589,7 +601,8 @@ bool UltiMaker::makeGriffinCompatible(std::string filepath) const {
 // renamed package is recognised too.
 static bool is_ufp_package(const boost::filesystem::path& path)
 {
-	std::ifstream in(path.string(), std::ios::binary);
+	// path.string() is UTF-8 (boost::nowide::nowide_filesystem() at start-up).
+	boost::nowide::ifstream in(path.string(), std::ios::binary);
 	char magic[4] = {0, 0, 0, 0};
 	return in.read(magic, 4) && magic[0] == 'P' && magic[1] == 'K' && magic[2] == 3 && magic[3] == 4;
 }
@@ -615,6 +628,9 @@ bool UltiMaker::upload(PrintHostUpload upload_data, ProgressFn prorgess_fn, Erro
 		BOOST_LOG_TRIVIAL(info) << "UltiMaker: [upload] Griffin compatibility appeared successful.";
 	} else {
 		BOOST_LOG_TRIVIAL(warning) << "UltiMaker: [upload] Griffin compatibility FAILED.";
+		// MakerBot / UltiMaker Fork: without a message the upload queue never
+		// learns that the job has ended (PrintHostJobQueue::priv::perform_job).
+		error_fn(_L("File upload failed, please try again."));
 		return false;
 	}
 
