@@ -79,13 +79,17 @@ public:
     // area           area[f] = surface of filament f in units of mesh
     //                triangles, f is 1 based. May be empty, then no surface
     //                is shown.
+    // plates         where not empty, the model's filaments of each plate
+    //                the objects could be split onto instead
+    //                (split_onto_plates()); the dialog then offers that.
     ColorAssignDialog(wxWindow                                *parent,
                       const wxString                          &filename,
                       const std::vector<std::string>          &model_colours,
                       const std::vector<Slot>                 &slots,
                       const std::vector<int>                  &proposal,
                       const std::vector<Slic3r::ModelObject *> &objects,
-                      const std::vector<double>               &area);
+                      const std::vector<double>               &area,
+                      const std::vector<std::vector<int>>     &plates = {});
 
     // mapping()[i] is the 1 based slot that filament i goes to, with index 0
     // mapping to itself so it can be handed to ModelObject::remap_extruders()
@@ -112,6 +116,10 @@ public:
 
     // true when at least one slot colour was picked by hand.
     bool slot_colours_edited() const;
+
+    // true when the user chose to split the objects onto plates instead of
+    // assigning the colours to slots; mapping() is then not used.
+    bool split_onto_plates() const { return m_split; }
 
 protected:
     void on_dpi_changed(const wxRect &suggested_rect) override;
@@ -155,6 +163,7 @@ private:
     std::vector<bool>        m_slot_edited;    // true where the user picked
     size_t                   m_slot_count{0};
     bool                     m_adopt_colours{false};
+    bool                     m_split{false};
 };
 
 }} // namespace Slic3r::GUI

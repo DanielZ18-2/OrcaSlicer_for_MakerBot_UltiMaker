@@ -82,7 +82,8 @@ ColorAssignDialog::ColorAssignDialog(wxWindow                                *pa
                                      const std::vector<Slot>                 &slots,
                                      const std::vector<int>                  &proposal,
                                      const std::vector<Slic3r::ModelObject *> &objects,
-                                     const std::vector<double>               &area)
+                                     const std::vector<double>               &area,
+                                     const std::vector<std::vector<int>>     &plates)
     : DPIDialog(parent, wxID_ANY, _L("Assign the model's colours"), wxDefaultPosition, wxDefaultSize,
                 wxCAPTION | wxCLOSE_BOX)
     , m_model_colours(model_colours)
@@ -302,6 +303,55 @@ ColorAssignDialog::ColorAssignDialog(wxWindow                                *pa
         refresh_preview();
         e.Skip();
     });
+
+    // MakerBot / UltiMaker Fork: the other way -- no colour shares a slot,
+    // the objects go on plates of their own instead, each printed with the
+    // filaments it needs. Offered only where every object fits by itself.
+    // Ticked, it takes the place of the assignment above, which is greyed.
+    if (plates.size() > 1) {
+        main->AddSpacer(FromDIP(8));
+        auto *split = new ::CheckBox(this);
+        split->SetValue(false);
+        auto *split_row = new wxBoxSizer(wxHORIZONTAL);
+        split_row->Add(split, 0, wxALIGN_CENTER_VERTICAL);
+        split_row->AddSpacer(FromDIP(8));
+        auto *split_text = new wxStaticText(
+            this, wxID_ANY,
+            wxString::Format(_L_PLURAL("Instead, put the objects on %d plate, none needing more than %d filaments",
+                                       "Instead, put the objects on %d plates, none needing more than %d filaments", plates.size()),
+                             int(plates.size()), int(slots.size())));
+        split_text->SetMaxSize(wxSize(FromDIP(420), -1));
+        split_text->Wrap(FromDIP(420));
+        split_row->Add(split_text, 1, wxALIGN_CENTER_VERTICAL);
+        main->Add(split_row, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(16));
+
+        // Which of the model's colours (the numbers of the rows above) each
+        // plate is printed with.
+        wxString which;
+        for (size_t p = 0; p < plates.size(); ++p) {
+            wxString colours;
+            for (size_t k = 0; k < plates[p].size(); ++k)
+                colours += (k == 0 ? wxString() : wxString(", ")) + wxString::Format("%d", plates[p][k]);
+            which += (p == 0 ? wxString() : wxString("\n")) + wxString::Format(_L("Plate %d: colours %s"), int(p + 1), colours);
+        }
+        which += "\n" + _L("Each plate is printed on its own; its name lists the filaments to load.") + " " +
+                 _L("The filament list keeps the colours and filament presets of plate 1; for another plate, change them to what "
+                    "its name lists before slicing it.");
+        auto *split_which = new wxStaticText(this, wxID_ANY, which);
+        split_which->SetMaxSize(wxSize(FromDIP(420), -1));
+        split_which->Wrap(FromDIP(420));
+        main->AddSpacer(FromDIP(4));
+        main->Add(split_which, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(16));
+
+        split->Bind(wxEVT_TOGGLEBUTTON, [this, split, adopt](wxCommandEvent &e) {
+            m_split = split->GetValue();
+            for (ComboBox *target : m_targets)
+                if (target != nullptr)
+                    target->Enable(! m_split);
+            adopt->Enable(! m_split);
+            e.Skip();
+        });
+    }
 
     main->AddSpacer(FromDIP(10));
 

@@ -175,6 +175,7 @@
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/GCode/ThumbnailData.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/PlateSplit.hpp"
 #include "libslic3r/SLA/SupportPoint.hpp"
 #include "libslic3r/SLA/ReprojectPointsOnMesh.hpp"
 #include "libslic3r/Polygon.hpp"
@@ -1328,6 +1329,30 @@ static bool hex_colour_readable(const std::string &hex)
 // the passes above: it does not crowd a slot and does not fill a free one.
 // Most such colours used to be read as black and went wherever black would
 // have gone.
+// MakerBot / UltiMaker Fork: the model's filaments an object is printed
+// with -- those with surface on it (ModelObject::painted_area_by_filament()),
+// else, where a painting does not walk out, every filament its parts name.
+// For split_onto_plates().
+static std::vector<int> filaments_of_object(const ModelObject &object, int highest)
+{
+    std::vector<int>    out;
+    std::vector<double> area(size_t(std::max(highest, 16)) + 1, 0.0);
+    if (object.painted_area_by_filament(area)) {
+        for (size_t f = 1; f < area.size(); ++f)
+            if (area[f] > 0.0)
+                out.push_back(int(f));
+        if (!out.empty())
+            return out;
+    }
+    for (const ModelVolume *volume : object.volumes)
+        if (volume->is_model_part())
+            for (const int f : volume->get_extruders())
+                if (f >= 1 && std::find(out.begin(), out.end(), f) == out.end())
+                    out.push_back(f);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 static std::vector<int> propose_slots_for_colours(const std::vector<std::string> &model_colours,
                                                   const std::vector<std::string> &slot_colours,
                                                   int                             highest,
@@ -10428,6 +10453,14 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
         }
         if (load_config) strategy = strategy | LoadStrategy::CheckVersion;
         bool is_project_file = false;
+        // MakerBot / UltiMaker Fork: where the colour dialog splits the file
+        // onto plates, the plate of each object, the model's filaments of
+        // each plate and the model's colours -- applied once the objects are
+        // loaded (after load_model_objects() below).
+        std::map<const ModelObject *, int> split_plate_of;
+        std::vector<std::vector<int>>      split_plates;
+        std::vector<std::string>           split_colours;
+        bool                               split_on_current_plate = false;
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": is_project_file %1%, type_3mf %2%") % is_project_file % type_3mf;
         try {
             if (type_3mf) {
@@ -10766,6 +10799,49 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             std::vector<int> onto_one(size_t(size) + 1, 1);
                             onto_one[0] = 0; // "the volume's own extruder" stays itself
 
+                            // MakerBot / UltiMaker Fork: where every object has
+                            // one colour, each colour can have a plate of its
+                            // own instead (split_onto_plates()) -- the way a one
+                            // filament machine prints a model in colours. Asked,
+                            // since it adds plates; the file must be loaded
+                            // alone, as for the colour dialog. Either way every
+                            // object is printed with filament 1.
+                            bool on_plates = false;
+                            if (one_by_one && model.objects.size() > 1) {
+                                std::vector<std::vector<int>> object_colours;
+                                for (const ModelObject *object : model.objects)
+                                    object_colours.push_back(filaments_of_object(*object, size));
+                                if (const std::optional<PlateSplit> split = split_onto_plates(object_colours, 1)) {
+                                    const int plates = int(split->plate_colours.size());
+                                    MessageDialog ask(q,
+                                                      wxString::Format(_L_PLURAL("%s has objects in %d colour, and this printer holds one "
+                                                                                 "filament. Put the objects on one plate per colour?",
+                                                                                 "%s has objects in %d colours, and this printer holds one "
+                                                                                 "filament. Put the objects on one plate per colour?",
+                                                                                 plates),
+                                                                       from_path(path.filename()), plates) +
+                                                          "\n\n" +
+                                                          _L("The filament list keeps the colours and filament presets of plate 1; for "
+                                                             "another plate, change them to what its name lists before slicing it."),
+                                                      _L("One plate per colour"), wxICON_QUESTION | wxYES_NO);
+                                    on_plates = ask.ShowModal() == wxID_YES;
+                                    BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": one plate per colour offered for " << plates
+                                                            << " colours, " << (on_plates ? "taken" : "declined");
+                                    if (on_plates) {
+                                        for (size_t o = 0; o < model.objects.size(); ++o)
+                                            split_plate_of[model.objects[o]] = split->plate_of_object[o];
+                                        split_plates = split->plate_colours;
+                                        ThreeMfPrinterOrigin origin;
+                                        bbs_3mf_read_printer_origin(path.string(), origin);
+                                        if (origin.filament_colours.empty() && en_3mf_file_type == En3mfType::From_Prusa)
+                                            bbs_3mf_read_prusa_colours(path.string(), origin.filament_colours);
+                                        split_colours          = origin.filament_colours;
+                                        split_on_current_plate = partplate_list.get_curr_plate() != nullptr &&
+                                                                 partplate_list.get_curr_plate()->empty();
+                                    }
+                                }
+                            }
+
                             bool remapped = false;
                             for (ModelObject *object : model.objects)
                                 remapped |= object->remap_extruders(onto_one);
@@ -10780,7 +10856,8 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
 
                             BOOST_LOG_TRIVIAL(info)
                                 << __FUNCTION__ << ": model asks for " << size << " filaments (" << colours
-                                << " in use), machine holds one, all put on filament 1 without asking, remapped="
+                                << " in use), machine holds one, all put on filament 1"
+                                << (on_plates ? ", one plate per colour" : " without asking") << ", remapped="
                                 << remapped << ", filament list " << had << " -> 1";
 
                             const wxString note = wxString::Format(
@@ -10791,9 +10868,12 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                             // fade out after ten seconds, too soon to read
                             // for some, and this one says the colours of the
                             // file are gone. A warning stays until closed.
-                            notification_manager->push_notification(NotificationType::CustomNotification,
-                                                                    NotificationManager::NotificationLevel::WarningNotificationLevel,
-                                                                    std::string(note.ToUTF8().data()));
+                            // Split onto plates, the note after loading says
+                            // what to load instead.
+                            if (!on_plates)
+                                notification_manager->push_notification(NotificationType::CustomNotification,
+                                                                        NotificationManager::NotificationLevel::WarningNotificationLevel,
+                                                                        std::string(note.ToUTF8().data()));
                             size = 1;
                         }
 
@@ -10950,15 +11030,49 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                 << machine_slots << ", proposal against the printer's colours" << proposed
                                 << (free_slots.empty() ? std::string() : ", free slots filled" + free_slots);
 
+                            // MakerBot / UltiMaker Fork: the other way out --
+                            // the objects on plates of their own, no plate
+                            // needing more filaments than the machine holds
+                            // (split_onto_plates()). Offered where every object
+                            // fits by itself and the file is loaded alone: its
+                            // objects reach the plates right after
+                            // load_model_objects() further down.
+                            std::optional<PlateSplit> split;
+                            if (one_by_one && model.objects.size() > 1) {
+                                std::vector<std::vector<int>> object_colours;
+                                for (const ModelObject *object : model.objects)
+                                    object_colours.push_back(filaments_of_object(*object, size));
+                                split = split_onto_plates(object_colours, machine_slots);
+                            }
+                            BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": split onto plates "
+                                                    << (split ? "offered, " + std::to_string(split->plate_colours.size()) + " plates" :
+                                                                std::string("not offered"));
+
                             ColorAssignDialog assign(q, from_path(path.filename()),
                                                      file_origin.filament_colours, slots, proposal,
-                                                     model.objects, colour_area);
+                                                     model.objects, colour_area,
+                                                     split ? split->plate_colours : std::vector<std::vector<int>>());
                             if (assign.ShowModal() == wxID_OK) {
-                                const std::vector<int> chosen = assign.mapping();
+                                const bool             on_plates = split.has_value() && assign.split_onto_plates();
+                                const std::vector<int> chosen    = assign.mapping();
 
                                 bool remapped = false;
-                                for (ModelObject *object : model.objects)
-                                    remapped |= object->remap_extruders(chosen);
+                                if (on_plates) {
+                                    // Each object is renumbered for its plate: the
+                                    // plate's k-th filament becomes filament k.
+                                    for (size_t o = 0; o < model.objects.size(); ++o) {
+                                        const int plate = split->plate_of_object[o];
+                                        remapped |= model.objects[o]->remap_extruders(
+                                            plate_mapping(split->plate_colours[size_t(plate)], size));
+                                        split_plate_of[model.objects[o]] = plate;
+                                    }
+                                    split_plates           = split->plate_colours;
+                                    split_colours          = file_origin.filament_colours;
+                                    split_on_current_plate = partplate_list.get_curr_plate() != nullptr &&
+                                                             partplate_list.get_curr_plate()->empty();
+                                } else
+                                    for (ModelObject *object : model.objects)
+                                        remapped |= object->remap_extruders(chosen);
 
                                 // What the printer's slots should carry now.
                                 // The dialog has already settled the question:
@@ -10972,7 +11086,17 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                 // sync_colour_config), and a slot that carried
                                 // a two colour gradient would otherwise keep
                                 // drawing the gradient over the new colour.
-                                const std::vector<std::string> final_colours = assign.final_slot_colours();
+                                std::vector<std::string> final_colours = assign.final_slot_colours();
+                                // MakerBot / UltiMaker Fork: split onto plates, the
+                                // slots carry the colours of the first plate.
+                                if (on_plates) {
+                                    const std::vector<int> &first = split->plate_colours.front();
+                                    for (size_t k = 0; k < first.size() && k < final_colours.size(); ++k) {
+                                        const size_t c = size_t(first[k] - 1);
+                                        if (c < file_origin.filament_colours.size() && !file_origin.filament_colours[c].empty())
+                                            final_colours[k] = file_origin.filament_colours[c];
+                                    }
+                                }
 
                                 // MakerBot / UltiMaker Fork: set_num_filaments()
                                 // below copies every slot's plain colour over its
@@ -11003,8 +11127,12 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                 // preset padded in already -- so the colour is
                                 // written again below, with all the others.
                                 int highest_used = 0;
-                                for (size_t i = 1; i < chosen.size(); ++i)
-                                    highest_used = std::max(highest_used, chosen[i]);
+                                if (on_plates)
+                                    for (const std::vector<int> &plate : split->plate_colours)
+                                        highest_used = std::max(highest_used, int(plate.size()));
+                                else
+                                    for (size_t i = 1; i < chosen.size(); ++i)
+                                        highest_used = std::max(highest_used, chosen[i]);
                                 const int kept   = std::min(had, machine_slots);
                                 const int target = std::max(kept, std::min(highest_used, machine_slots));
                                 for (int n = kept + 1; n <= target; ++n) {
@@ -11103,15 +11231,22 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                 // log answers "proposal or choice?" without a
                                 // screenshot.
                                 std::string taken;
-                                for (int i = 1; i <= size; ++i)
-                                    taken += " " + std::to_string(i) + "->" +
-                                             std::to_string(size_t(i) < chosen.size() ? chosen[size_t(i)] : i);
+                                if (on_plates)
+                                    for (size_t p = 0; p < split->plate_colours.size(); ++p) {
+                                        taken += " plate " + std::to_string(p + 1) + "=";
+                                        for (size_t k = 0; k < split->plate_colours[p].size(); ++k)
+                                            taken += (k == 0 ? "" : ",") + std::to_string(split->plate_colours[p][k]);
+                                    }
+                                else
+                                    for (int i = 1; i <= size; ++i)
+                                        taken += " " + std::to_string(i) + "->" +
+                                                 std::to_string(size_t(i) < chosen.size() ? chosen[size_t(i)] : i);
 
                                 BOOST_LOG_TRIVIAL(info)
                                     << __FUNCTION__ << ": assigned, remapped=" << remapped << ", adopt_colours="
                                     << assign.adopt_colours() << ", slot colours picked by hand="
                                     << assign.slot_colours_edited() << ", filament list " << had << " -> "
-                                    << target << ", chosen" << taken;
+                                    << target << (on_plates ? ", split onto plates:" : ", chosen") << taken;
                                 size = target;
                             } else {
                                 // MakerBot / UltiMaker Fork: cancelling the
@@ -11729,7 +11864,9 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                 // convert_model_if(model, answer_convert_from_imperial_units == wxID_YES);
             }
 
-             if (!is_project_file && model.looks_like_multipart_object()) {
+             // MakerBot / UltiMaker Fork: objects split onto plates stay
+             // objects of their own.
+             if (!is_project_file && split_plates.empty() && model.looks_like_multipart_object()) {
                MessageDialog msg_dlg(q, _L("This file contains several objects positioned at multiple heights.\nInstead of considering them as multiple objects, should the file be loaded as a single object with multiple parts\?") + "\n",
                     _L("Multi-part object detected"), wxICON_WARNING | wxYES | wxNO);
                 if (msg_dlg.ShowModal() == wxID_YES) {
@@ -11829,7 +11966,108 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
             BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ":" << __LINE__ << boost::format(", before load_model_objects, count %1%")%model.objects.size();
             auto loaded_idxs = load_model_objects(model.objects, is_project_file);
             obj_idxs.insert(obj_idxs.end(), loaded_idxs.begin(), loaded_idxs.end());
-
+            // MakerBot / UltiMaker Fork: objects the colour dialog split onto
+            // plates go there now. The first plate is the current one where
+            // it held nothing before, the others are new. Each plate's
+            // objects go in its middle; they keep their layout where it fits,
+            // else they are set out in rows as deep as the plate
+            // (plate_moves()), and what finds no room goes on a further plate
+            // with the same filaments. The plate's name lists the filaments
+            // to load, by slot. Where an object of the file has no plate --
+            // nothing is moved then, and a warning says so: the objects are
+            // already numbered for their plates.
+            if (!split_plates.empty()) {
+                bool complete = loaded_idxs.size() == model.objects.size();
+                for (const ModelObject *object : model.objects)
+                    complete &= split_plate_of.count(object) > 0;
+                if (!complete) {
+                    BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << ": split onto plates dropped, " << loaded_idxs.size()
+                                               << " objects loaded, " << model.objects.size() << " in the model, "
+                                               << split_plate_of.size() << " with a plate";
+                    const wxString note = wxString::Format(
+                        _L("The objects of %s could not be put on their plates; check their filaments before printing."),
+                        from_path(filename));
+                    notification_manager->push_notification(NotificationType::CustomNotification,
+                                                            NotificationManager::NotificationLevel::WarningNotificationLevel,
+                                                            std::string(note.ToUTF8().data()));
+                } else {
+                    std::vector<int> plate_index(split_plates.size(), -1);
+                    for (size_t p = 0; p < split_plates.size(); ++p)
+                        plate_index[p] = (p == 0 && split_on_current_plate) ? partplate_list.get_curr_plate_index() :
+                                                                              partplate_list.create_plate();
+                    const Vec2d plate_size  = this->bed.build_volume().bounding_volume2d().size();
+                    int         plates_used = 0;
+                    for (size_t p = 0; p < split_plates.size(); ++p) {
+                        std::string load;
+                        for (size_t s = 0; s < split_plates[p].size(); ++s) {
+                            const int         c      = split_plates[p][s];
+                            const std::string colour = c >= 1 && size_t(c) <= split_colours.size() ? split_colours[size_t(c - 1)] :
+                                                                                                    std::string();
+                            load += (s == 0 ? "" : ", ") + std::to_string(s + 1) + " " + (colour.empty() ? std::string("?") : colour);
+                        }
+                        std::vector<size_t>                  members;
+                        std::vector<std::pair<Vec2d, Vec2d>> boxes;
+                        for (size_t k = 0; k < model.objects.size(); ++k) {
+                            if (split_plate_of.at(model.objects[k]) != int(p))
+                                continue;
+                            const ModelObject *object = q->model().objects[loaded_idxs[k]];
+                            BoundingBoxf3      box;
+                            for (size_t i = 0; i < object->instances.size(); ++i)
+                                box.merge(object->instance_bounding_box(i));
+                            members.push_back(loaded_idxs[k]);
+                            boxes.emplace_back(Vec2d(box.min.x(), box.min.y()), Vec2d(box.max.x(), box.max.y()));
+                        }
+                        int target = plate_index[p];
+                        while (!members.empty()) {
+                            PartPlate *plate = partplate_list.get_plate(target);
+                            if (plate == nullptr)
+                                break;
+                            const Vec3d      centre = plate->get_center_origin();
+                            const PlateMoves placed = plate_moves(boxes, plate_size, Vec2d(centre.x(), centre.y()), 5.);
+                            std::vector<size_t>                  rest;
+                            std::vector<std::pair<Vec2d, Vec2d>> rest_boxes;
+                            for (size_t m = 0; m < members.size(); ++m) {
+                                if (std::find(placed.left_over.begin(), placed.left_over.end(), m) != placed.left_over.end()) {
+                                    rest.push_back(members[m]);
+                                    rest_boxes.push_back(boxes[m]);
+                                    continue;
+                                }
+                                ModelObject *object = q->model().objects[members[m]];
+                                for (ModelInstance *instance : object->instances)
+                                    instance->set_offset(instance->get_offset() + Vec3d(placed.moves[m].x(), placed.moves[m].y(), 0.));
+                                object->invalidate_bounding_box();
+                                for (size_t i = 0; i < object->instances.size(); ++i)
+                                    partplate_list.notify_instance_update(int(members[m]), int(i));
+                            }
+                            plate->set_plate_name(_u8L("Filaments") + ": " + load);
+                            ++plates_used;
+                            BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": split onto plates, plate " << target + 1 << ": "
+                                                    << members.size() - rest.size() << " objects, filaments " << load;
+                            members = std::move(rest);
+                            boxes   = std::move(rest_boxes);
+                            if (!members.empty())
+                                target = partplate_list.create_plate();
+                        }
+                    }
+                    update();
+                    // What a plate's name lists is what to load. The filament
+                    // list -- colours and filament presets -- is the project's
+                    // one, made for the first plate.
+                    const wxString note =
+                        wxString::Format(_L_PLURAL("%s was put on %d plate by colour. Load the filaments its name lists before "
+                                                   "printing it.",
+                                                   "%s was put on %d plates by colour. Load the filaments each plate's name lists before "
+                                                   "printing it.",
+                                                   plates_used),
+                                         from_path(filename), plates_used) +
+                        " " +
+                        _L("The filament list keeps the colours and filament presets of plate 1; for another plate, change them to what "
+                           "its name lists before slicing it.");
+                    notification_manager->push_notification(NotificationType::CustomNotification,
+                                                            NotificationManager::NotificationLevel::WarningNotificationLevel,
+                                                            std::string(note.ToUTF8().data()));
+                }
+            }
             // load_model_objects only transfers ModelObjects; carry the Model-level CAD recipe
             // onto the plater model so the Design tab can rehydrate the editable feature tree on
             // reopen. Assigned unconditionally on the project-replacing path so that opening a
