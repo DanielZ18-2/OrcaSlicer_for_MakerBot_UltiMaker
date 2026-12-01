@@ -257,6 +257,27 @@ struct PresetImportReport
     // left out.
     size_t general_merged{0};
     size_t general_not_filament{0};
+    // Presets made from presets of other programs -- Cura and MakerBot Print,
+    // see Format/ForeignPresets.hpp: the preset, the program, each value that
+    // came in with the file's setting it comes from, and the settings of the
+    // file that did not, by reason.
+    struct Foreign
+    {
+        std::string name;
+        std::string program;
+        // Orca's setting and the file's: taken unchanged, or converted -- the
+        // unit, the reference or the kind changed on the way, to be checked.
+        std::vector<std::pair<std::string, std::string>> taken;
+        std::vector<std::pair<std::string, std::string>> converted;
+        std::vector<std::string> material;       // they belong in a filament or printer preset
+        std::vector<std::string> formula;        // Cura works them out from other settings
+        std::vector<std::string> derived;        // Cura works other settings out from them, by printer
+        std::vector<std::string> other_extruder; // of a second or further extruder
+        std::vector<std::string> ambiguous;      // no unambiguous counterpart in Orca
+        std::vector<std::string> no_counterpart; // Orca has no setting that means the same
+        std::vector<std::string> bad_value;      // the setting does not take the value
+    };
+    std::vector<Foreign> foreign;
 };
 
 // MakerBot / UltiMaker Fork: the filament presets made for Bambu Lab printers

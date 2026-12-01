@@ -4357,6 +4357,45 @@ wxString import_report_details(const PresetImportReport &report)
                                           report.general_not_filament),
                                 int(report.general_not_filament)) + "\n";
     }
+    // MakerBot / UltiMaker Fork: presets made from presets of other programs,
+    // each with what of its file did not come in.
+    if (!report.foreign.empty()) {
+        if (!out.empty())
+            out += "\n";
+        out += wxString::Format(_L("Made from presets of other programs (%d):"), int(report.foreign.size())) + "\n";
+        for (const PresetImportReport::Foreign &foreign : report.foreign) {
+            const size_t values = foreign.taken.size() + foreign.converted.size();
+            out += "  " + format_wxstr(_L_PLURAL("%1%, from %2%: %3% value taken", "%1%, from %2%: %3% values taken", values),
+                                       from_u8(foreign.name), from_u8(foreign.program), values) + "\n";
+            // Each value with the setting of the file it comes from.
+            auto from = [&out](const wxString &how, const std::vector<std::pair<std::string, std::string>> &keys) {
+                if (keys.empty())
+                    return;
+                wxString line = "    " + how + ": ";
+                for (size_t i = 0; i < keys.size(); ++i)
+                    line += (i == 0 ? wxString() : wxString(", ")) +
+                            format_wxstr(_L("%1% from %2%"), from_u8(keys[i].first), from_u8(keys[i].second));
+                out += line + "\n";
+            };
+            auto list = [&out](const wxString &why, const std::vector<std::string> &keys) {
+                if (keys.empty())
+                    return;
+                wxString line = "    " + why + ": ";
+                for (size_t i = 0; i < keys.size(); ++i)
+                    line += (i == 0 ? wxString() : wxString(", ")) + from_u8(keys[i]);
+                out += line + "\n";
+            };
+            from(_L("taken"), foreign.taken);
+            from(_L("converted, please check"), foreign.converted);
+            list(_L("left out, for a filament or printer preset"), foreign.material);
+            list(_L("left out, Cura works them out from other settings"), foreign.formula);
+            list(_L("left out, Cura works other settings out from them, by printer"), foreign.derived);
+            list(_L("left out, for a further extruder"), foreign.other_extruder);
+            list(_L("left out, no unambiguous counterpart in Orca"), foreign.ambiguous);
+            list(_L("left out, no matching setting in Orca"), foreign.no_counterpart);
+            list(_L("left out, value not usable"), foreign.bad_value);
+        }
+    }
     if (!report.skipped.empty()) {
         if (!out.empty())
             out += "\n";
@@ -4401,7 +4440,10 @@ void MainFrame::load_config_file()
  //       return;
     wxFileDialog dlg(this, _L("Select profile to load:"),
         !m_last_config.IsEmpty() ? get_dir_name(m_last_config) : wxGetApp().app_config->get_last_dir(),
-        "config.json", _L("Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg"), wxFD_OPEN | wxFD_MULTIPLE | wxFD_FILE_MUST_EXIST);
+        "config.json",
+        _L("Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;"
+           "*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;"
+           "*.curaprofile;*.fdm_material;*.printmode"), wxFD_OPEN | wxFD_MULTIPLE | wxFD_FILE_MUST_EXIST);
      wxArrayString files;
     if (dlg.ShowModal() != wxID_OK)
         return;
@@ -4454,12 +4496,17 @@ void MainFrame::load_config_file()
         msg += _L("\nHint: Make sure you have added the corresponding printer before importing the configs.");
     // MakerBot / UltiMaker Fork: say what was left out and why, and for which
     // printers presets came in that are not set up here.
-    if (!report.skipped.empty() || !report.printers_missing.empty() || !report.general.empty() || report.general_not_filament > 0) {
+    if (!report.skipped.empty() || !report.printers_missing.empty() || !report.general.empty() || report.general_not_filament > 0 ||
+        !report.foreign.empty()) {
         // A general preset is a start, no more: the note says so in bold,
-        // right under the summary.
-        ImportReportDialog dlg(this, msg, import_report_details(report),
-                               report.general.empty() ? wxString() :
-                                                        _L("Calibrate a general preset on your printer before relying on it."));
+        // right under the summary. So is a preset converted from another
+        // program.
+        wxString note;
+        if (!report.general.empty())
+            note = _L("Calibrate a general preset on your printer before relying on it.");
+        else if (!report.foreign.empty())
+            note = _L("Check a preset converted from another program before printing with it.");
+        ImportReportDialog dlg(this, msg, import_report_details(report), note);
         dlg.ShowModal();
         return;
     }

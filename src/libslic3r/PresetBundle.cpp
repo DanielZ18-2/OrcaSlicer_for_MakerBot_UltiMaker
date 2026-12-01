@@ -53,6 +53,7 @@
 #include "LocalesUtils.hpp"
 #include "Model.hpp"
 #include "TriangleSelector.hpp"
+#include "Format/ForeignPresets.hpp"
 #include "libslic3r_version.h"
 
 #include <algorithm>
@@ -3281,6 +3282,9 @@ PresetsConfigSubstitutions PresetBundle::import_presets(std::vector<std::string>
     for (const size_t i : bases_first(single_heads))
         import_json_presets(substitutions, single_files[i], override_confirm, rule, overwrite, result, std::string(), {}, nullptr,
                             report, single_files[i]);
+    // MakerBot / UltiMaker Fork: presets of other programs, read after the
+    // loop below (see there).
+    std::vector<std::string> foreign_files;
     for (auto &file : files) {
         // Determine if it is a preset bundle
         // MakerBot / UltiMaker Fork: Bambu Studio's bundles are zip archives
@@ -3519,6 +3523,8 @@ PresetsConfigSubstitutions PresetBundle::import_presets(std::vector<std::string>
             fclose(zipFile);
             if (fs::exists(temp_folder)) fs::remove_all(temp_folder, ec);
             if (ec) BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << " remove directory failed: " << ec.message();
+        } else if (foreign_format_of(file) != ForeignFormat::None) {
+            foreign_files.push_back(file);
         } else if (!Slic3r::is_json_file(file)) {
             // MakerBot / UltiMaker Fork: neither a preset file nor an archive
             // of presets -- it used to be passed over without a word.
@@ -3555,6 +3561,132 @@ PresetsConfigSubstitutions PresetBundle::import_presets(std::vector<std::string>
     if (report != nullptr) {
         report->general_merged += general.merged;
         report->general_not_filament += general.not_filament;
+    }
+    // MakerBot / UltiMaker Fork: presets of other programs -- Cura profiles
+    // and materials, MakerBot Print presets -- come in as user presets on
+    // Orca's system presets, through import_json_presets() as the general
+    // presets do. What of a file has no counterpart stays out and goes into
+    // the report (Format/ForeignPresets.hpp).
+    //  - A process is made for the selected printer, on the system process
+    //    the selected one comes from, else the printer's default process.
+    //  - A Cura material with a block for the selected printer is made for
+    //    it, on a system filament of its type the printer shows, a "Generic"
+    //    one first. Any other is general: it shows for every printer taking
+    //    filament of its diameter.
+    if (!foreign_files.empty()) {
+        const Preset &printer = this->printers.get_selected_preset();
+        std::string   printer_model;
+        if (const auto *model = printer.config.option<ConfigOptionString>("printer_model"))
+            printer_model = model->value;
+        double nozzle = 0.;
+        if (const auto *diameters = printer.config.option<ConfigOptionFloats>("nozzle_diameter");
+            diameters != nullptr && !diameters->values.empty())
+            nozzle = diameters->values.front();
+        std::string default_process;
+        if (const auto *process = printer.config.option<ConfigOptionString>("default_print_profile"))
+            default_process = process->value;
+        const Preset *process_base = &this->prints.get_selected_preset_base();
+        if (!process_base->is_system)
+            process_base = default_process.empty() ? nullptr : this->prints.find_preset(default_process, false);
+        auto generic_installed = [this](const std::string &name) {
+            const Preset *generic = this->filaments.find_preset(name, false);
+            return generic != nullptr && generic->is_system;
+        };
+
+        boost::system::error_code ec;
+        const fs::path            folder = fs::path(data_dir()) / PRESET_USER_DIR / user_id / "temp_foreign";
+        fs::remove_all(folder, ec);
+        fs::create_directories(folder, ec);
+        for (size_t k = 0; k < foreign_files.size(); ++k) {
+            const std::string &file = foreign_files[k];
+            ForeignPreset      foreign;
+            std::string        error;
+            bool               read = false;
+            switch (foreign_format_of(file)) {
+            case ForeignFormat::CuraProfile: read = read_cura_profile(file, foreign, error); break;
+            case ForeignFormat::CuraMaterial: read = read_cura_material(file, printer_model, nozzle, foreign, error); break;
+            case ForeignFormat::MakerBotPrint: read = read_makerbot_print_preset(file, foreign, error); break;
+            case ForeignFormat::None: break;
+            }
+            if (!read) {
+                BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << ": " << file << " is no preset of another program: " << error;
+                import_skipped(report, file, file_name_of(file), PresetImportReport::Reason::Unreadable);
+                continue;
+            }
+            const std::string program = foreign.format == ForeignFormat::MakerBotPrint ? "MakerBot Print" : "Cura";
+            const Preset     *base    = nullptr;
+            std::string       name, for_printer, condition;
+            if (foreign.kind == ForeignPreset::Kind::Process) {
+                base        = process_base;
+                for_printer = printer.name;
+                name        = foreign.name + " (" + program + ") @" + printer.name;
+            } else {
+                if (foreign.for_printer) {
+                    for (const Preset &filament : this->filaments.get_presets()) {
+                        const auto *type = filament.config.option<ConfigOptionStrings>("filament_type");
+                        if (!filament.is_system || !filament.is_visible || !filament.is_compatible || type == nullptr ||
+                            type->values.empty() || !boost::iequals(type->values.front(), foreign.material))
+                            continue;
+                        if (base == nullptr || (!boost::starts_with(base->name, "Generic") && boost::starts_with(filament.name, "Generic")))
+                            base = &filament;
+                    }
+                    for_printer = printer.name;
+                    name        = foreign.name + " (Cura) @" + printer.name;
+                } else {
+                    // Cura ships most materials for 2.85 and 1.75 mm under
+                    // one name; the diameter keeps the two apart.
+                    std::ostringstream diameter;
+                    diameter.imbue(std::locale::classic());
+                    diameter << foreign.diameter;
+                    condition = "printer_filament_diameter == " + diameter.str();
+                    name      = foreign.name + " (Cura, " + diameter.str() + " mm)";
+                }
+                if (base == nullptr)
+                    if (const std::string generic = generic_base_of(foreign.material, generic_installed); !generic.empty())
+                        base = this->filaments.find_preset(generic, false);
+            }
+            if (base == nullptr) {
+                if (foreign.kind == ForeignPreset::Kind::Process)
+                    import_skipped(report, file, foreign.name, PresetImportReport::Reason::BaseMissing, default_process);
+                else
+                    import_skipped(report, file, foreign.name, PresetImportReport::Reason::NoGenericBase, foreign.material);
+                continue;
+            }
+            const std::string base_name = base->name;
+            const std::string document  = foreign_preset_json(foreign, base->config, name, base_name, for_printer, condition);
+            std::string       path      = (folder / ("foreign_" + std::to_string(k) + ".json")).make_preferred().string();
+            {
+                boost::nowide::ofstream out(path);
+                out << document;
+            }
+            if (!import_json_presets(substitutions, path, override_confirm, rule, overwrite, result, std::string(), {}, nullptr,
+                                     report, file))
+                continue;
+            // the chosen file, not the folder that goes again
+            result.back() = file;
+            BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": " << program << " preset \"" << name << "\" on \"" << base_name << "\": "
+                                    << foreign.values.size() << " values, " << foreign.left_out.size() << " settings left out";
+            if (report != nullptr) {
+                PresetImportReport::Foreign entry;
+                entry.name    = name;
+                entry.program = program;
+                for (const auto &[key, value] : foreign.values)
+                    (value.converted ? entry.converted : entry.taken).emplace_back(key, value.from);
+                for (const auto &[key, why] : foreign.left_out) {
+                    switch (why) {
+                    case ForeignPreset::LeftOut::Material: entry.material.push_back(key); break;
+                    case ForeignPreset::LeftOut::Formula: entry.formula.push_back(key); break;
+                    case ForeignPreset::LeftOut::Derived: entry.derived.push_back(key); break;
+                    case ForeignPreset::LeftOut::OtherExtruder: entry.other_extruder.push_back(key); break;
+                    case ForeignPreset::LeftOut::Ambiguous: entry.ambiguous.push_back(key); break;
+                    case ForeignPreset::LeftOut::NoCounterpart: entry.no_counterpart.push_back(key); break;
+                    case ForeignPreset::LeftOut::BadValue: entry.bad_value.push_back(key); break;
+                    }
+                }
+                report->foreign.push_back(std::move(entry));
+            }
+        }
+        fs::remove_all(folder, ec);
     }
     // MakerBot / UltiMaker Fork: of the printers the imported presets are made
     // for, the report keeps those not set up here -- no visible printer preset
