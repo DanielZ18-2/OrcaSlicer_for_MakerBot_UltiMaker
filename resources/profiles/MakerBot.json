@@ -1,6 +1,6 @@
 {
 	"name": "MakerBot",
-	"version": "01.00.12.31",
+	"version": "01.00.12.32",
 	"config_version": "1.0.0.0",
 	"force_update": "1",
 	"description": "MakerBot configurations",
