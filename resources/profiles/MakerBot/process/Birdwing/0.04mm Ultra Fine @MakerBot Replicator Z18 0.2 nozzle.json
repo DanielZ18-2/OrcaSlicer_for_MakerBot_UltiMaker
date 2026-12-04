@@ -6,7 +6,7 @@
 	"setting_id": "llzuts330C4OpbvV",
 	"instantiation": "true",
 	"layer_height": "0.04",
-	"initial_layer_print_height": "0.04",
+	"initial_layer_print_height": "0.20",
 	"compatible_printers": [
 		"MakerBot Replicator Z18 0.2 nozzle"
 	],

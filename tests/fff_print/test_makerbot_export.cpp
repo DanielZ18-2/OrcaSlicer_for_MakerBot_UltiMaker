@@ -1294,3 +1294,47 @@ TEST_CASE("A Replicator Z18 prints its prime line and first layer 0.2 mm lower, 
     REQUIRE_FALSE(layers.thicknesses.empty());
     CHECK(layers.thicknesses.front() == "Thickness       0.2");
 }
+
+// A Replicator Z18 prints with z_offset -0.2, as MakerBot Print does: a first
+// layer of h comes out at Z h - 0.2. Below 0.2 that is below the plate, and
+// what the Birdwing firmware does with a Z below 0 is not known. So no shipped
+// Z18 process starts with a first layer thinner than the offset its printer
+// takes off: the plate stays the floor of every Z18 toolpath.
+TEST_CASE("No shipped Replicator Z18 process puts its first layer below the plate", "[MakerBotExport]")
+{
+    const boost::filesystem::path profiles  = boost::filesystem::path(PROFILES_DIR) / "MakerBot";
+    const boost::filesystem::path processes = profiles / "process" / "Birdwing";
+    if (!boost::filesystem::exists(processes))
+        SKIP("shipped profiles not present in this checkout: " << processes.string());
+    const auto load = [](const boost::filesystem::path& path) {
+        DynamicPrintConfig config;
+        ConfigSubstitutionContext substitutions{ForwardCompatibilitySubstitutionRule::Enable};
+        std::map<std::string, std::string> key_values;
+        std::string reason;
+        config.load_from_json(path.string(), substitutions, false, key_values, reason);
+        return config;
+    };
+    int checked = 0;
+    for (const boost::filesystem::directory_entry& entry : boost::filesystem::directory_iterator(processes)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        const DynamicPrintConfig process = load(entry.path());
+        const auto* printers             = process.option<ConfigOptionStrings>("compatible_printers");
+        if (printers == nullptr || !process.has("initial_layer_print_height"))
+            continue;
+        for (const std::string& printer : printers->values) {
+            if (printer.find("Replicator Z18") == std::string::npos)
+                continue;
+            CAPTURE(entry.path().filename().string(), printer);
+            const boost::filesystem::path machine = profiles / "machine" / "Birdwing" / (printer + ".json");
+            REQUIRE(boost::filesystem::exists(machine));
+            const DynamicPrintConfig printer_config = load(machine);
+            REQUIRE(printer_config.has("z_offset"));
+            const double first_layer_z = process.opt_float("initial_layer_print_height") + printer_config.opt_float("z_offset");
+            CHECK(first_layer_z >= -1e-9);
+            ++checked;
+        }
+    }
+    // A moved folder must not let the check pass on nothing.
+    CHECK(checked > 0);
+}

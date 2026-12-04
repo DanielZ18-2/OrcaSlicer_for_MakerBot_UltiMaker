@@ -6,7 +6,7 @@
 	"setting_id": "8mGSdMvfai3gfskx",
 	"instantiation": "true",
 	"layer_height": "0.12",
-	"initial_layer_print_height": "0.12",
+	"initial_layer_print_height": "0.20",
 	"compatible_printers": [
 		"MakerBot Replicator Z18 0.6 nozzle"
 	],
