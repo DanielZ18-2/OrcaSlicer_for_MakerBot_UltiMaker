@@ -24,6 +24,7 @@
 #include <string>
 #include <thread>
 #include <atomic>
+#include <memory>
 
 namespace Slic3r { class MakerbotLink; }
 
