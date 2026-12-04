@@ -6522,6 +6522,14 @@ int CLI::run(int argc, char **argv)
                 // The stored (or default) tower position may not fit the tower these plates
                 // need, and no CLI placement site runs on a plain slice - mirror the GUI's
                 // reload clamp and fit every plate's tower into the printable area first.
+                // The clamp sizes each plate's tower from the objects on the plate. Objects
+                // neither arranged nor read from a project (--arrange 0 with STL, OBJ or a 3mf
+                // without plates) are on no plate yet, so every tower estimated as empty, was
+                // left at its stored or default position - off a bed shallower than that - and
+                // validation failed with "Prime tower is partially outside the printable area".
+                // Assign them to plates as the GUI always has them.
+                if (!need_arrange && plate_data_src.empty() && assemble_plate_info_list.empty())
+                    partplate_list.reload_all_objects();
                 if (!is_belt_printer && m_print_config.option<ConfigOptionBool>("enable_prime_tower", true)->value) {
                     for (int index = 0; index < partplate_list.get_plate_count(); index++) {
                         if ((plate_to_slice != 0) && (plate_to_slice != (index + 1)))

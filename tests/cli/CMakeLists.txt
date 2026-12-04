@@ -77,3 +77,11 @@ set_tests_properties(cli_retarget_plate_grid PROPERTIES
     LABELS "CLI;RequiresApp"
     SKIP_RETURN_CODE 77
     TIMEOUT 900)
+
+add_test(NAME cli_unarranged_prime_tower
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_cli_unarranged_prime_tower.sh $<TARGET_FILE:OrcaSlicer> ${ORCA_CLI_TEST_PYTHON}
+        ${CMAKE_SOURCE_DIR}/resources/profiles/BBL)
+set_tests_properties(cli_unarranged_prime_tower PROPERTIES
+    LABELS "CLI;RequiresApp"
+    SKIP_RETURN_CODE 77
+    TIMEOUT 300)
