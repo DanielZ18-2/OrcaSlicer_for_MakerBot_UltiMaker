@@ -18568,6 +18568,11 @@ void Plater::load_project(wxString const& filename2,
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << __LINE__
                                 << " geometry only, the file is not adopted as the project: " << filename;
         p->set_project_name(from_path(path.stem()));
+        // set_project_filename() is also what put the file into Recent
+        // projects; without it, a 3MF opened through File > Open Project
+        // as geometry only was missing there. Kept as for a published 3MF.
+        if (!filename.IsEmpty())
+            wxGetApp().mainframe->add_to_recent_projects(filename);
     } else if (!res.empty() && !loaded_published && (load_restore || !(strategy & LoadStrategy::Silence))) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << __LINE__ << " call set_project_filename: " << (load_restore ? originfile : filename);
         p->set_project_filename(load_restore ? originfile : filename);
