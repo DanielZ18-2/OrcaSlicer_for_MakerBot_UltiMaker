@@ -9,8 +9,8 @@
  * generic to risk shadowing anything else in the tree.
  *
  * The two upstream includes of "config.h" (gpx.h, shared/machine_config.c)
- * have been redirected to this file. That is the only edit made to the
- * upstream sources - see README.orca.md.
+ * have been redirected to this file. README.orca.md lists every edit made
+ * to the upstream sources.
  *
  * SERIAL_SUPPORT is intentionally NOT defined: Orca drives printers over the
  * network or hands the .x3g to the user, it never talks to an S3G port

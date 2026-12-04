@@ -73,7 +73,7 @@ endif ()
 
 # Upstream is a 20k-line C code base that predates most of these warnings.
 # Silence them here rather than patching the vendored sources - the goal is to
-# keep the diff against upstream at zero apart from the config.h redirect.
+# keep the diff against upstream to the few edits README.orca.md lists.
 if (MSVC)
     target_compile_options(gpx PRIVATE /wd4996 /wd4244 /wd4267)
 else ()

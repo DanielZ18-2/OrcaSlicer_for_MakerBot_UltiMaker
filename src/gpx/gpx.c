@@ -1771,10 +1771,10 @@ int set_position(Gpx *gpx)
     write_32(gpx, (int)steps.z);
 
     // int32: A position, in steps
-    write_32(gpx, (int)steps.a);
+    write_32(gpx, -(int)steps.a); // Orca: negated as in 139 and 155, see README.orca.md
 
     // int32: B position, in steps
-    write_32(gpx, (int)steps.b);
+    write_32(gpx, -(int)steps.b); // Orca: negated as in 139 and 155, see README.orca.md
 
     return end_frame(gpx);
 }

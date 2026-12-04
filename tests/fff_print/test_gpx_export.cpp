@@ -1,9 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/nowide/fstream.hpp>
 
+#include "gpx/GPXConvert.hpp"
 #include "libslic3r/Config.hpp"
 #include "libslic3r/Format/GPXExport.hpp"
 #include "libslic3r/LocalesUtils.hpp"
@@ -14,6 +16,9 @@
 #include "test_helpers.hpp"
 #include "test_utils.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <iterator>
 #include <map>
 #include <string>
@@ -354,4 +359,123 @@ TEST_CASE("A Thing-O-Matic ABP print ends by running the belt once", "[GPXExport
     const size_t      waited = bytes.find(wait_14s, on);
     REQUIRE(waited != std::string::npos);
     CHECK(waited < off);
+}
+
+namespace {
+
+// What the extruders of a dual legacy MakerBot do when its firmware runs an
+// .x3g file. Sailfish keeps one position per axis, in steps: 140 sets it
+// without moving, 139 moves every axis to an absolute point, and 142 and 155
+// move each axis whose bit is set in their relative field by the given steps
+// and the others to the given point. GPX writes the extruder axes A and B
+// reversed: fewer steps feed filament.
+struct X3gExtruderMoves
+{
+    double              fed[2]{0., 0.};  // mm of filament A and B feed, retracts count negative
+    std::vector<double> at_tool_change;  // per tool change (134): mm the 139 after it moves A or B
+    std::string         error;           // what could not be decoded, empty if everything could
+};
+
+X3gExtruderMoves x3g_extruder_moves(const std::string &x3g, double steps_per_mm)
+{
+    // Payload bytes of the commands of fixed length GPX writes.
+    static const std::map<unsigned char, size_t> payload{
+        {131, 7}, {132, 7},  {133, 4}, {134, 1}, {135, 5}, {137, 1}, {139, 24}, {140, 20},
+        {141, 5}, {142, 25}, {143, 1}, {144, 1}, {145, 2}, {146, 5}, {147, 5},  {148, 4},
+        {150, 2}, {151, 1},  {152, 1}, {154, 1}, {155, 31}, {156, 1}, {157, 20}, {158, 4}};
+    const auto int32_at = [&x3g](size_t pos) {
+        uint32_t value = 0;
+        for (int byte = 3; byte >= 0; --byte)
+            value = (value << 8) | static_cast<unsigned char>(x3g[pos + byte]);
+        return static_cast<int32_t>(value);
+    };
+    X3gExtruderMoves moves;
+    int32_t          position[5]{0, 0, 0, 0, 0};
+    unsigned char    previous = 0;
+    for (size_t pos = 0; pos < x3g.size();) {
+        const unsigned char command = static_cast<unsigned char>(x3g[pos++]);
+        size_t              length  = 0;
+        if (command == 136) // tool action: tool, action, payload length, payload
+            length = pos + 3 <= x3g.size() ? 3 + static_cast<unsigned char>(x3g[pos + 2]) : x3g.size();
+        else if (command == 149 || command == 153) { // four bytes, then a null-terminated text
+            const size_t end = x3g.find('\0', pos + 4);
+            length           = end == std::string::npos ? x3g.size() : end + 1 - pos;
+        } else if (const auto it = payload.find(command); it != payload.end())
+            length = it->second;
+        else {
+            moves.error = "unknown command " + std::to_string(command) + " at byte " + std::to_string(pos - 1);
+            break;
+        }
+        if (pos + length > x3g.size()) {
+            moves.error = "command " + std::to_string(command) + " cut off at byte " + std::to_string(pos - 1);
+            break;
+        }
+        if (command == 140) {
+            for (int axis = 0; axis < 5; ++axis)
+                position[axis] = int32_at(pos + 4 * axis);
+        } else if (command == 139 || command == 142 || command == 155) {
+            const unsigned relative = command == 139 ? 0u : static_cast<unsigned char>(x3g[pos + 24]);
+            double         moved[2]{0., 0.};
+            for (int axis = 0; axis < 5; ++axis) {
+                const int32_t value  = int32_at(pos + 4 * axis);
+                const int32_t target = ((relative >> axis) & 1u) ? position[axis] + value : value;
+                if (axis >= 3)
+                    moved[axis - 3] = (position[axis] - target) / steps_per_mm;
+                position[axis] = target;
+            }
+            moves.fed[0] += moved[0];
+            moves.fed[1] += moved[1];
+            if (command == 139 && previous == 134)
+                moves.at_tool_change.push_back(std::max(std::abs(moved[0]), std::abs(moved[1])));
+        }
+        previous = command;
+        pos += length;
+    }
+    return moves;
+}
+
+} // namespace
+
+// Orca ends every tool change on the wipe tower with G92 E0. GPX turns a G92
+// into x3g 140, which sets all five axes, and a tool change into 134 and a 139
+// to the current point. Had the 140 put the idle extruder anywhere but where
+// the firmware has it, the 139 of the next tool change would feed or retract
+// that extruder on the spot.
+TEST_CASE("Each extruder of a dual legacy MakerBot feeds what its G-code extrudes", "[GPXExport]")
+{
+    // T0 extrudes 5 mm, retracts 2 mm, primes 2 mm and extrudes 4 mm: 9 mm.
+    // T1 primes 2 mm, extrudes 7 mm and retracts 2 mm: 7 mm. Two tool changes,
+    // the second after G92 E0, once with relative and once with absolute E.
+    const std::string gcode = GENERATE(
+        std::string("G92 X0 Y0 Z0 A0 B0\nM83\nT0\nG1 X10 Y10 Z0.2 F3000\nG1 X30 Y10 E5 F1200\nG1 E-2 F1500\n"
+                    "T1\nG1 E2 F1500\nG1 X30 Y30 E7 F1200\nG92 E0\nG1 E-2 F1500\n"
+                    "T0\nG1 E2 F1500\nG1 X10 Y30 E4 F1200\nG92 E0\n"),
+        std::string("G92 X0 Y0 Z0 A0 B0\nM82\nT0\nG1 X10 Y10 Z0.2 F3000\nG1 X30 Y10 E5 F1200\nG1 E3 F1500\n"
+                    "T1\nG1 E2 F1500\nG1 X30 Y30 E9 F1200\nG92 E0\nG1 E-2 F1500\n"
+                    "T0\nG1 E5 F1500\nG1 X10 Y30 E9 F1200\nG92 E0\n"));
+    CAPTURE(gcode);
+    ScopedTemporaryDir dir;
+    const std::string  gcode_path = (dir.path() / "two_tool_changes.gcode").string();
+    const std::string  x3g_path   = (dir.path() / "two_tool_changes.x3g").string();
+    {
+        boost::nowide::ofstream f(gcode_path, std::ios::binary);
+        f << gcode;
+    }
+    std::string error;
+    const bool  converted = GPX::convert_gcode_to_x3g(gcode_path, x3g_path, "r2x", "probe", {}, &error);
+    INFO(error);
+    REQUIRE(converted);
+
+    // GPX's Replicator 2X ("r2x", src/gpx/shared/std_machines.h) moves A and B
+    // by 96.2752 steps per mm.
+    const X3gExtruderMoves moves = x3g_extruder_moves(read_file(x3g_path), 96.275201870333662);
+    INFO(moves.error);
+    REQUIRE(moves.error.empty());
+    REQUIRE(moves.at_tool_change.size() == 2);
+    // Rounding to whole steps may cost up to 0.1 mm per tool change.
+    const double tolerance = 0.1 * moves.at_tool_change.size();
+    CHECK_THAT(moves.fed[0], Catch::Matchers::WithinAbs(9., tolerance));
+    CHECK_THAT(moves.fed[1], Catch::Matchers::WithinAbs(7., tolerance));
+    for (const double moved : moves.at_tool_change)
+        CHECK_THAT(moved, Catch::Matchers::WithinAbs(0., 0.05));
 }

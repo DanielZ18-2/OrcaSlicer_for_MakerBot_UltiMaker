@@ -31,7 +31,9 @@ Not embedded:
 * `shared/s3g*.c` — only used by the upstream `s3gdump` utility.
 * `pymodule/`, `utils/`, `tests/`, autotools scaffolding.
 
-## The only change made to upstream sources
+## Changes made to upstream sources
+
+### `config.h` include
 
 Two `#include "config.h"` lines were redirected to `#include "gpx_config.h"`:
 
@@ -43,8 +45,31 @@ include path inside Orca. `gpx_config.h` supplies the four macros the sources
 actually reference (`PACKAGE_STRING`, `PACKAGE_VERSION`, `VERSION`,
 `HAVE_NANOSLEEP`).
 
-Apart from those two lines the vendored sources are byte-identical to upstream
-2.6.8, which keeps a future version bump a straight file copy.
+### Extruder positions of G92 (`gpx.c`, `set_position()`)
+
+GPX writes the extruder axes A and B reversed: `queue_absolute_point()` (x3g
+139) and `queue_ext_point()` (155) negate them. `set_position()`, the 140 a
+`G92` becomes, wrote them unnegated. 140 sets all five axes, so a `G92 E0`
+for one extruder put the other extruder of a dual machine on the mirror image
+of its position. The 139 that GPX queues to the current point at every tool
+change then drove that extruder back on the spot, feeding or retracting twice
+its distance from zero. Orca's wipe tower ends each tool change with
+`G92 E0`, so two-colour prints on the Replicator 2X, the Replicator Dual and
+a dual Thing-O-Matic dropped blobs beside the part and left gaps after the
+tool change (one recorded Replicator 2X print fed 122 mm at once), with
+relative and with absolute extrusion alike.
+
+`set_position()` now negates A and B as well, two lines. Only the A and B
+values of a 140 can change, and only while GPX holds a position other than 0
+for one of them: as long as every `G92` sets the extruders to 0, as Orca's own
+G-code does, a print with one extruder, and every print on a machine with one
+extruder, converts byte-identically. Covered by "Each extruder of a dual
+legacy MakerBot feeds what its G-code extrudes" in
+`tests/fff_print/test_gpx_export.cpp`.
+
+Apart from these changes the vendored sources are byte-identical to upstream
+2.6.8. A version bump copies the files and applies both again, unless
+upstream has fixed `set_position()` by then.
 
 ## Verification
 
@@ -52,7 +77,10 @@ The library path was checked against the upstream CLI built from the same
 sources, `gpx -I -v -m r2x <in> <out>`, on the upstream regression fixtures
 `src/gpx/tests/lint.gcode` and `issue13.gcode`. Output is **byte-identical**
 in both cases when the build name matches. The build name is the only thing
-that can differ, and it is only the string shown on the printer's LCD.
+that can differ, and it is only the string shown on the printer's LCD. That
+check predates the `set_position()` change, which leaves files with one
+extruder in use untouched as long as every `G92` sets the extruders to 0, as
+Orca's own G-code does.
 
 ## G-code flavour
 
