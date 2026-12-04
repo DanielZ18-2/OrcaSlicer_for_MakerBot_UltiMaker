@@ -1268,9 +1268,26 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
            "cause: cancel the print and find it before you repeat the test.") + " " +
         _L("On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = "
            "current Z offset - (patch height - first layer height).");
+    // A printer profile with a negative Z offset lowers every patch by it.
+    // Where the default range starts below -z_offset, the lowest patches print
+    // below Z 0. They stay in the test - only they show a nozzle too far from
+    // the bed - and a sentence says how to read them, for every printer.
+    double z_offset = 0.;
+    if (auto* preset_bundle = wxGetApp().preset_bundle)
+        if (const auto* opt = preset_bundle->printers.get_edited_preset().config.option<ConfigOptionFloat>("z_offset"))
+            z_offset = opt->value;
+    const wxString lowered        = wxString::FromDouble(z_offset_flag_value(-z_offset), z_offset_flag_decimals(-z_offset));
+    const wxString below_bed_text = !z_offset_patches_below_bed(start_h, z_offset) ?
+                                        wxString() :
+                                        wxString::Format(_L("Patches below %s mm print below z 0: the printer profile lowers every "
+                                                            "print by that much. If the printer does not move below z 0, those "
+                                                            "patches come out like the %s mm patch; if they look alike, pick none "
+                                                            "of them."),
+                                                         lowered, lowered) +
+                                            "\n\n";
     // Whether the bed has room for the orientation mark is decided when the
     // test is laid out (z_offset_plan()); the sentence names the condition.
-    auto hint = new wxStaticText(this, wxID_ANY, hint_text + "\n\n" +
+    auto hint = new wxStaticText(this, wxID_ANY, hint_text + "\n\n" + below_bed_text +
         _L("If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the "
            "height of the lowest patch. Its tip points to the front of the bed: the plate can be turned "
            "the right way by touch, without reading a flag.") + "\n\n" +

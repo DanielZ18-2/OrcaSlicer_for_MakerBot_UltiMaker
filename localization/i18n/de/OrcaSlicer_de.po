@@ -24960,6 +24960,10 @@ msgstr "Jedes Feld trägt ein Fähnchen mit seiner Höhe. Wählen Sie das Feld m
 msgid "On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = current Z offset - (patch height - first layer height)."
 msgstr "Bei einem MakerBot bringt ein größerer Z-Offset die Düse näher ans Druckbett: neuer Z-Offset = aktueller Z-Offset - (Feldhöhe - Höhe der ersten Schicht)."
 
+#, c-format, boost-format
+msgid "Patches below %s mm print below z 0: the printer profile lowers every print by that much. If the printer does not move below z 0, those patches come out like the %s mm patch; if they look alike, pick none of them."
+msgstr "Felder unter %s mm liegen unter z 0: Das Druckerprofil senkt jeden Druck um so viel ab. Fährt der Drucker nicht unter z 0, kommen diese Felder wie das Feld bei %s mm heraus; sehen sie gleich aus, wählen Sie keines davon."
+
 msgid "If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the height of the highest patch. Its tip points to the front of the bed: the plate can be turned the right way by touch, without reading a flag."
 msgstr "Hat das Druckbett Platz dafür, wird neben Feld 1 nach allen Feldern ein flaches Dreieck gedruckt, in der Höhe des höchsten Felds. Seine Spitze zeigt zur Vorderseite des Druckbetts: So lässt sich die Platte durch Tasten richtig herum drehen, ohne ein Fähnchen zu lesen."
 

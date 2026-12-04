@@ -405,6 +405,26 @@ TEST_CASE("The orientation mark of the Z offset test prints at the height of the
     }
 }
 
+// The Z offset dialog explains the patches below the bed where a negative
+// z_offset puts the start of its default range below Z 0: on a Replicator Z18
+// (z_offset -0.2) for any first layer below 0.26 mm. Not for a profile
+// without an offset, nor for the test the MakerBot scripts lift to Z 0.
+TEST_CASE("The Z offset dialog explains patches below the bed only where the range reaches below it", "[Calib]")
+{
+    const auto [h1, z_offset, below] = GENERATE(table<double, double, bool>({
+        {0.20, -0.2, true},         // a Replicator Z18: patches 1 to 3 at -0.06 to -0.02
+        {0.24, -0.2, true},         // start 0.18: patch 1 at -0.02
+        {0.28, -0.2, false},        // start 0.22: every patch above the bed
+        {0.20, -0.14, false},       // the D1 run of the MakerBot scripts: lifted by 0.06, patch 1 at Z 0
+        {0.21, -0.2 + 0.05, false}, // a lift added up: 2.8e-17 below 0, written as Z0
+        {0.20, 0., false},          // a printer without an offset
+        {0.20, 0.1, false},         // an offset that raises the print
+    }));
+    CAPTURE(h1, z_offset);
+    const ZOffsetRange range = z_offset_default_range(h1);
+    CHECK(z_offset_patches_below_bed(range.start, z_offset) == below);
+}
+
 // A Replicator 2X carries its second nozzle 35 mm left of the first, a
 // Replicator Dual and a dual Thing-O-Matic 33 mm, at the same height. While a
 // patch prints its low layers, that nozzle may hang over nothing printed

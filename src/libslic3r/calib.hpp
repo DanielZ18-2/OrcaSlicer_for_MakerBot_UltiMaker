@@ -146,6 +146,13 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
 // Shells that together did not reach through the tile, as in the finest
 // profiles for a 0.2 mm nozzle, left it hollow.
 DynamicPrintConfig z_offset_patch_config();
+// A printer profile with a negative z_offset lowers every patch of the Z
+// offset test by that much, so a patch below -z_offset prints below Z 0.
+// Whether a printer moves there is not known; the Z offset dialog says how to
+// read such patches when its range starts below -z_offset. Orca writes Z with
+// three decimals, a Z above -0.0005 as Z0: a test lifted to start at
+// -z_offset, as the MakerBot scripts lift theirs, has no patch below the bed.
+inline bool z_offset_patches_below_bed(double start, double z_offset) { return z_offset < 0. && start + z_offset < -0.0005; }
 // Every patch of the Z offset test gets the volume of a first layer of
 // height h1, so a patch at height h is squeezed h1 / h times. The default
 // range spreads h1 by 0.06 mm, but never by more than 0.3 * h1 (at most 1.43
