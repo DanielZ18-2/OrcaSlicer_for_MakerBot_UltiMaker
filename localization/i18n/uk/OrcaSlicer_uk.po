@@ -8207,7 +8207,7 @@ msgid "Select profile to load:"
 msgstr "Виберіть профіль для завантаження:"
 
 msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
-msgstr ""
+msgstr "Файли конфігурацій (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
 
 # AI Translated
 #, c-format, boost-format

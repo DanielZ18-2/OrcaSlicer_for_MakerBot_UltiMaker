@@ -8027,7 +8027,7 @@ msgid "Select profile to load:"
 msgstr "Sélectionnez le profil à charger :"
 
 msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
-msgstr ""
+msgstr "Fichiers de configuration (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
 
 #, c-format, boost-format
 msgid "There is %d config imported. (Only non-system and compatible configs)"

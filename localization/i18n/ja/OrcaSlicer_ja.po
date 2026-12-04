@@ -8425,8 +8425,9 @@ msgstr ""
 msgid "Select profile to load:"
 msgstr "プロファイルを選択:"
 
+# AI Translated
 msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
-msgstr ""
+msgstr "設定ファイル (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
 
 # AI Translated
 #, c-format, boost-format

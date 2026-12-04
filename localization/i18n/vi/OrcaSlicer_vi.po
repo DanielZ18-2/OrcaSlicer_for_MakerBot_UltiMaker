@@ -8489,8 +8489,9 @@ msgstr ""
 msgid "Select profile to load:"
 msgstr "Chọn hồ sơ để tải:"
 
+# AI Translated
 msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
-msgstr ""
+msgstr "File cấu hình (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg;*.curaprofile;*.fdm_material;*.printmode"
 
 #, c-format, boost-format
 msgid "There is %d config imported. (Only non-system and compatible configs)"
