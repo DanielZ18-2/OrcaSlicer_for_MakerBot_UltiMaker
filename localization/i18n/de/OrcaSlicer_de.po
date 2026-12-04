@@ -24970,8 +24970,8 @@ msgstr "Bei einem MakerBot bringt ein größerer Z-Offset die Düse näher ans D
 msgid "Patches below %s mm print below z 0: the printer profile lowers every print by that much. If the printer does not move below z 0, those patches come out like the %s mm patch; if they look alike, pick none of them."
 msgstr "Felder unter %s mm liegen unter z 0: Das Druckerprofil senkt jeden Druck um so viel ab. Fährt der Drucker nicht unter z 0, kommen diese Felder wie das Feld bei %s mm heraus; sehen sie gleich aus, wählen Sie keines davon."
 
-msgid "If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the height of the highest patch. Its tip points to the front of the bed: the plate can be turned the right way by touch, without reading a flag."
-msgstr "Hat das Druckbett Platz dafür, wird neben Feld 1 nach allen Feldern ein flaches Dreieck gedruckt, in der Höhe des höchsten Felds. Seine Spitze zeigt zur Vorderseite des Druckbetts: So lässt sich die Platte durch Tasten richtig herum drehen, ohne ein Fähnchen zu lesen."
+msgid "If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the height of the lowest patch. Its tip points to the front of the bed: the plate can be turned the right way by touch, without reading a flag."
+msgstr "Hat das Druckbett Platz dafür, wird neben Feld 1 nach allen Feldern ein flaches Dreieck gedruckt, in der Höhe des niedrigsten Felds. Seine Spitze zeigt zur Vorderseite des Druckbetts: So lässt sich die Platte durch Tasten richtig herum drehen, ohne ein Fähnchen zu lesen."
 
 msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by 1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. The corners print after the middle row, the front ones first and the back ones last, each from its lowest patch to its highest, so that a patch too far from the bed comes last in its corner. A filament jam in a corner leaves the middle row valid."
 msgstr "Mit den Eckfeldern bekommt jede Ecke des Druckbetts drei weitere Felder, mit 1 bis 3 Strichen auf dem Fähnchen nummeriert, 1 ist das niedrigste. Bewerten Sie jede Ecke für sich: Neigung = Höhe ihres besten Felds - Höhe des besten Felds der Mittelreihe; eine positive Neigung heißt, dass das Druckbett dort näher an der Düse liegt. Ist die Neigung einer Ecke mindestens so groß wie der Höhenschritt zwischen ihren Feldern, nivellieren Sie das Druckbett, wiederholen Sie den Test und ändern Sie erst dann den Z-Offset. Die Ecken werden nach der Mittelreihe gedruckt, die vorderen zuerst und die hinteren zuletzt, jede vom niedrigsten zum höchsten Feld, damit ein Feld, das zu weit vom Druckbett entfernt ist, in seiner Ecke zuletzt kommt. Ein Filamentstau in einer Ecke lässt die Mittelreihe gültig."
@@ -24981,22 +24981,6 @@ msgid "%s mm (the range spread over %d patch)"
 msgid_plural "%s mm (the range spread over %d patches)"
 msgstr[0] "%s mm (der Bereich auf %d Feld verteilt)"
 msgstr[1] "%s mm (der Bereich auf %d Felder verteilt)"
-
-#, c-format, boost-format
-msgid ""
-"Please input valid values:\n"
-"start >= %s mm\n"
-"step > 0\n"
-"end > start + step\n"
-"\n"
-"The start may not lie below 0.6 times the first layer height of the process profile: a patch closer to the bed is squeezed more than 1.67 times and can stop the printer with a filament jam."
-msgstr ""
-"Bitte geben Sie gültige Werte ein:\n"
-"Start >= %s mm\n"
-"Schritt > 0\n"
-"Ende > Start + Schritt\n"
-"\n"
-"Der Start darf nicht unter dem 0,6-Fachen der Höhe der ersten Schicht im Prozessprofil liegen: Ein Feld näher am Druckbett wird mehr als 1,67-fach zusammengedrückt und kann den Drucker mit einem Filamentstau anhalten."
 
 #, c-format, boost-format
 msgid ""
@@ -39593,10 +39577,6 @@ msgstr[0] "Stattdessen die Objekte auf %d Platte verteilen, keine braucht mehr a
 msgstr[1] "Stattdessen die Objekte auf %d Platten verteilen, keine braucht mehr als %d Filamente"
 
 #, c-format, boost-format
-msgid "Plate %d: colours %s"
-msgstr "Platte %d: Farben %s"
-
-#, c-format, boost-format
 msgid "Plate %d: %d object, colours %s"
 msgid_plural "Plate %d: %d objects, colours %s"
 msgstr[0] "Platte %d: %d Objekt, Farben %s"
@@ -39907,6 +39887,29 @@ msgid ""
 msgstr ""
 "Verwerfungen vermeiden\n"
 "Wussten Sie, dass beim Drucken von Materialien, die zu Verwerfungen neigen, wie z.B. ABS, durch eine entsprechende Erhöhung der Heizbetttemperatur die Wahrscheinlichkeit von Verwerfungen verringert werden kann?"
+
+#~ msgid "If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the height of the highest patch. Its tip points to the front of the bed: the plate can be turned the right way by touch, without reading a flag."
+#~ msgstr "Hat das Druckbett Platz dafür, wird neben Feld 1 nach allen Feldern ein flaches Dreieck gedruckt, in der Höhe des höchsten Felds. Seine Spitze zeigt zur Vorderseite des Druckbetts: So lässt sich die Platte durch Tasten richtig herum drehen, ohne ein Fähnchen zu lesen."
+
+#, c-format, boost-format
+#~ msgid ""
+#~ "Please input valid values:\n"
+#~ "start >= %s mm\n"
+#~ "step > 0\n"
+#~ "end > start + step\n"
+#~ "\n"
+#~ "The start may not lie below 0.6 times the first layer height of the process profile: a patch closer to the bed is squeezed more than 1.67 times and can stop the printer with a filament jam."
+#~ msgstr ""
+#~ "Bitte geben Sie gültige Werte ein:\n"
+#~ "Start >= %s mm\n"
+#~ "Schritt > 0\n"
+#~ "Ende > Start + Schritt\n"
+#~ "\n"
+#~ "Der Start darf nicht unter dem 0,6-Fachen der Höhe der ersten Schicht im Prozessprofil liegen: Ein Feld näher am Druckbett wird mehr als 1,67-fach zusammengedrückt und kann den Drucker mit einem Filamentstau anhalten."
+
+#, c-format, boost-format
+#~ msgid "Plate %d: colours %s"
+#~ msgstr "Platte %d: Farben %s"
 
 #~ msgid "Config files (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg"
 #~ msgstr "Konfigurationsdateien (*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg)|*.json;*.zip;*.orca_printer;*.orca_bundle;*.orca_filament;*.bbsflmt;*.bbscfg"

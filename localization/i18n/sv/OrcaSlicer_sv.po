@@ -11067,6 +11067,12 @@ msgid_plural "%s has objects in %d colours, and this printer holds one filament.
 msgstr[0] ""
 msgstr[1] ""
 
+#, c-format, boost-format
+msgid "The objects of some colours do not all fit on one plate; that makes %d plate."
+msgid_plural "The objects of some colours do not all fit on one plate; that makes %d plates."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "The filament list keeps the colours and filament presets of plate 1; for another plate, change them to what its name lists before slicing it."
 msgstr ""
 
@@ -27218,18 +27224,27 @@ msgstr ""
 msgid "On a MakerBot a larger Z offset brings the nozzle closer to the bed: new Z offset = current Z offset - (patch height - first layer height)."
 msgstr ""
 
-msgid "If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the height of the highest patch. Its tip points to the front of the bed: the plate can be turned the right way by touch, without reading a flag."
+#, c-format, boost-format
+msgid "Patches below %s mm print below z 0: the printer profile lowers every print by that much. If the printer does not move below z 0, those patches come out like the %s mm patch; if they look alike, pick none of them."
+msgstr ""
+
+msgid "If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the height of the lowest patch. Its tip points to the front of the bed: the plate can be turned the right way by touch, without reading a flag."
 msgstr ""
 
 msgid "With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by 1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height of its best patch - height of the best patch in the middle row; a positive tilt means the bed is closer to the nozzle there. If the tilt of a corner is at least the height step between its patches, level the bed, repeat the test and only then change the Z offset. The corners print after the middle row, the front ones first and the back ones last, each from its lowest patch to its highest, so that a patch too far from the bed comes last in its corner. A filament jam in a corner leaves the middle row valid."
 msgstr ""
 
 #, c-format, boost-format
+msgid "%s mm (the range spread over %d patch)"
+msgid_plural "%s mm (the range spread over %d patches)"
+msgstr[0] ""
+msgstr[1] ""
+
+#, c-format, boost-format
 msgid ""
 "Please input valid values:\n"
 "start >= %s mm\n"
-"step > 0\n"
-"end > start + step\n"
+"end > start\n"
 "\n"
 "The start may not lie below 0.6 times the first layer height of the process profile: a patch closer to the bed is squeezed more than 1.67 times and can stop the printer with a filament jam."
 msgstr ""
@@ -42129,6 +42144,10 @@ msgstr ""
 msgid "Orca cannot send prints to this printer over the network. Export the file and copy it to a USB stick or SD card for the printer."
 msgstr ""
 
+#, c-format, boost-format
+msgid "Zoomed to fit: objects up to %s x %s x %s mm (width x depth x height), plate %s x %s mm"
+msgstr ""
+
 msgid "Assign the model's colours"
 msgstr ""
 
@@ -42185,7 +42204,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #, c-format, boost-format
-msgid "Plate %d: colours %s"
+msgid "Plate %d: %d object, colours %s"
+msgid_plural "Plate %d: %d objects, colours %s"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Objects in the same colours that do not fit on one plate together go on a further plate with the same colours."
 msgstr ""
 
 msgid "Each plate is printed on its own; its name lists the filaments to load."
