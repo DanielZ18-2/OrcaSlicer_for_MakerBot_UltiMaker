@@ -374,6 +374,37 @@ TEST_CASE("The orientation mark of the Z offset test lies next to tile 1 and its
     }
 }
 
+// The orientation mark prints its first layer at the height of tile 1, the
+// lowest patch of the test: closest to the bed, it sticks best and stays to be
+// found by touch. At the height of the highest tile it tore off on a
+// Replicator Z18. No patch of the plan, the corner patches included, lies
+// lower.
+TEST_CASE("The orientation mark of the Z offset test prints at the height of the lowest patch", "[Calib]")
+{
+    const auto [start, end, step] = GENERATE(table<double, double, double>({
+        {0.14, 0.26, 0.02}, // the default range for a 0.20 mm first layer
+        {0.12, 0.24, 0.04}, // a range typed in
+        {0.07, 0.13, 0.01}, // the default range for a 0.10 mm first layer
+    }));
+    CAPTURE(start, end, step);
+    Calib_Params params;
+    params.mode             = CalibMode::Calib_Z_offset;
+    params.start            = start;
+    params.end              = end;
+    params.step             = step;
+    params.z_offset_corners = true;
+    const ZOffsetPlan plan  = z_offset_plan(Vec2d(0., 0.), Vec2d(300., 305.), 0., params);
+    REQUIRE(plan.n > 0);
+    REQUIRE_FALSE(plan.mark.empty());
+    const double mark = z_offset_mark_height(plan.run);
+    CHECK_THAT(mark, Catch::Matchers::WithinAbs(plan.run.start, 1e-9));
+    CHECK_THAT(mark, Catch::Matchers::WithinAbs(z_offset_patch(plan, "z_offset_tile_1").height, 1e-9));
+    for (const ZOffsetPatch& patch : plan.patches) {
+        CAPTURE(patch.name);
+        CHECK(mark <= patch.height + 1e-9);
+    }
+}
+
 // A Replicator 2X carries its second nozzle 35 mm left of the first, a
 // Replicator Dual and a dual Thing-O-Matic 33 mm, at the same height. While a
 // patch prints its low layers, that nozzle may hang over nothing printed

@@ -855,7 +855,7 @@ TEST_CASE("Between the patches of the Z offset test the nozzle clears what is pr
 // that tile, well inside the 3 mm the check reaches around it. On the Sketch
 // Sprint it passes about 2.5 to 7.5 mm beside them, and the crossing is not
 // required there. The orientation mark prints last, its first layer at the
-// height of the highest tile.
+// height of the lowest tile, tile 1.
 TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patches by 1 mm", "[MakerBotExport]")
 {
     const auto [printer, flavor, area, width, depth, toolpath, crosses] =
@@ -932,7 +932,8 @@ TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patch
         const std::string gcode = Test::gcode(print);
         REQUIRE_FALSE(gcode.empty());
 
-        // The mark prints last, its first layer at the height of the highest tile.
+        // The mark prints last, its first layer at the height of the lowest
+        // tile, tile 1: it sticks best there.
         const size_t mark_label = gcode.find("; printing object " + std::string(z_offset_mark_name));
         REQUIRE(mark_label != std::string::npos);
         CHECK(gcode.rfind("; printing object z_offset_tile_") < mark_label);
@@ -942,6 +943,14 @@ TEST_CASE("On each MakerBot bed the travels of the Z offset test clear the patch
         REQUIRE(before <= path.size());
         const auto mark_first = std::find_if(path.begin() + before, path.end(), [](const PathPoint &p) { return p.extrudes; });
         REQUIRE(mark_first != path.end());
+        const size_t tile_1_label = gcode.find("; printing object z_offset_tile_1 ");
+        REQUIRE(tile_1_label != std::string::npos);
+        const size_t tile_1_before = gcode_path_points(gcode.substr(0, tile_1_label)).size();
+        REQUIRE(tile_1_before <= path.size());
+        const auto tile_1_first = std::find_if(path.begin() + tile_1_before, path.end(), [](const PathPoint& p) { return p.extrudes; });
+        REQUIRE(tile_1_first != path.end());
+        CHECK_THAT(mark_first->z, WithinAbs(tile_1_first->z, 1e-3));
+        CHECK_THAT(mark_first->z, WithinAbs(plan.run.start, 1e-3));
         CHECK_THAT(mark_first->z, WithinAbs(z_offset_mark_height(plan.run), 1e-3));
 
         // Without a crossing the lowest clearance stays at its maximum.

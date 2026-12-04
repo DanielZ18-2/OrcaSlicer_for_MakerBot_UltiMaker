@@ -99,10 +99,12 @@ static constexpr double z_offset_tile_height = 0.6;
 // bed, so that the plate can be turned the right way by touch, without
 // reading a flag. An object of its own, named z_offset_mark_name, as high as
 // a tile. It prints after every patch, so that it takes no patch along if it
-// tears off, its first layer at the height of the highest tile of the row,
-// the one squeezed least. GCode shifts the Z offset of the mark by it.
+// tears off, its first layer at the height of the lowest tile of the row, the
+// one closest to the bed: it sticks best there. At the height of the highest
+// tile, the one farthest from the bed, it tore off on a Replicator Z18 and
+// could not be found by touch. GCode shifts the Z offset of the mark by it.
 static constexpr const char *z_offset_mark_name = "z_offset_mark";
-inline double z_offset_mark_height(const Calib_Params &params) { return params.end; }
+inline double z_offset_mark_height(const Calib_Params& params) { return params.start; }
 
 // The Z offset test as it is laid out on a bed: a row of tiles, each with a
 // flag that shows its height, and, when asked for and when they fit, the

@@ -1272,7 +1272,7 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
     // test is laid out (z_offset_plan()); the sentence names the condition.
     auto hint = new wxStaticText(this, wxID_ANY, hint_text + "\n\n" +
         _L("If the bed has room for it, a flat triangle prints next to patch 1 after all patches, at the "
-           "height of the highest patch. Its tip points to the front of the bed: the plate can be turned "
+           "height of the lowest patch. Its tip points to the front of the bed: the plate can be turned "
            "the right way by touch, without reading a flag.") + "\n\n" +
         _L("With the corner patches each corner of the bed gets three more patches, numbered 1 to 3 by "
            "1 to 3 bars on the flag, 1 the lowest. Judge each corner on its own: tilt = height "
