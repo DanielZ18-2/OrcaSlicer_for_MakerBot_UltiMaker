@@ -11,7 +11,7 @@ set(SoftFever_VERSION "2026.12.0")
 # MakerBot / UltiMaker Fork: the OrcaSlicer release this fork is based on,
 # shown in the About dialog. Upstream changes SoftFever_VERSION above with
 # every release, so a merge conflicts here anyway: update this line with it.
-set(ORCA_UPSTREAM_VERSION "2.5.2")
+set(ORCA_UPSTREAM_VERSION "2.5.3")
 string(REGEX MATCH "^([0-9]+)\\.([0-9]+)\\.([0-9]+)"
        SoftFever_VERSION_MATCH ${SoftFever_VERSION})
 set(ORCA_VERSION_MAJOR ${CMAKE_MATCH_1})
