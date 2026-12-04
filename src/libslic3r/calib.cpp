@@ -1431,7 +1431,7 @@ ZOffsetPlan z_offset_plan(const Vec2d &bed_origin, const Vec2d &bed_size, double
     Calib_Params &run = plan.run;
     run = params;
     if (n > 1)
-        run.step = (params.end - params.start) / double(n - 1);
+        run.step = z_offset_row_step(params.start, params.end, n);
 
     // Each patch is a plain tile plus its flag; GCode.cpp reads the test
     // height back from the name. The middle row comes first, created from

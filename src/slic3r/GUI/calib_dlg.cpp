@@ -1216,13 +1216,27 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
     end_height_sizer->Add(m_tiEnd        , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
     settings_sizer->Add(end_height_sizer, 0, wxLEFT, FromDIP(3));
 
+    // MakerBot / UltiMaker Fork: the step is shown, not typed in. A typed step
+    // was read and checked but never printed: the row always has the tiles that
+    // fit on the bed, and z_offset_plan() spreads the range over them.
+    Calib_Params defaults;
+    defaults.start = start_h;
+    defaults.end   = end_h;
+    defaults.step  = step_h;
+    m_tiles        = m_plater ? m_plater->calib_z_offset_row_tiles(defaults) : 0;
+
     auto height_step_sizer = new wxBoxSizer(wxHORIZONTAL);
     auto height_step_text = new wxStaticText(this, wxID_ANY, height_step_str, wxDefaultPosition, st_size, wxALIGN_LEFT);
-    m_tiStep = new TextInput(this, wxString::FromDouble(step_h), _L("mm"), "", wxDefaultPosition, ti_size);
-    m_tiStep->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
+    m_stStep = new wxStaticText(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT);
     height_step_sizer->Add(height_step_text, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
-    height_step_sizer->Add(m_tiStep        , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+    height_step_sizer->Add(m_stStep        , 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
     settings_sizer->Add(height_step_sizer, 0, wxLEFT, FromDIP(3));
+    update_step();
+    for (TextInput* input : {m_tiStart, m_tiEnd})
+        input->GetTextCtrl()->Bind(wxEVT_TEXT, [this](wxCommandEvent& e) {
+            update_step();
+            e.Skip();
+        });
 
     settings_sizer->AddSpacer(FromDIP(5));
 
@@ -1238,10 +1252,6 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
     // default for a Birdwing whose bed has room for them - not the Mini or
     // Mini+ - and off for every other printer. Plater answers with the same
     // plan it prints.
-    Calib_Params defaults;
-    defaults.start = start_h;
-    defaults.end   = end_h;
-    defaults.step  = step_h;
     auto corners_sizer = new wxBoxSizer(wxHORIZONTAL);
     m_cbCorners = new CheckBox(this);
     m_cbCorners->SetValue(birdwing && m_plater && m_plater->calib_z_offset_corners_fit(defaults));
@@ -1323,17 +1333,41 @@ Z_Offset_Test_Dlg::Z_Offset_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* pl
 Z_Offset_Test_Dlg::~Z_Offset_Test_Dlg() {
 }
 
+void Z_Offset_Test_Dlg::update_step() {
+    if (m_stStep == nullptr)
+        return;
+    double start = 0.0, end = 0.0;
+    const bool read_double = m_tiStart->GetTextCtrl()->GetValue().ToDouble(&start) &&
+                             m_tiEnd->GetTextCtrl()->GetValue().ToDouble(&end);
+    wxString text;
+    if (m_tiles == 0)
+        text = _L("Z offset calibration: the printer's bed is too small for this test.");
+    else if (!read_double || end <= start)
+        text = "-";
+    else {
+        // Rounded like the heights on the flags (calib.hpp).
+        const double step = z_offset_row_step(start, end, m_tiles);
+        text = wxString::Format(_L_PLURAL("%s mm (the range spread over %d patch)", "%s mm (the range spread over %d patches)", m_tiles),
+                                wxString::FromDouble(z_offset_flag_value(step), z_offset_flag_decimals(step)), m_tiles);
+    }
+    if (m_stStep->GetLabel() != text) {
+        m_stStep->SetLabel(text);
+        Layout();
+    }
+}
+
 void Z_Offset_Test_Dlg::on_start(wxCommandEvent& event) {
     bool read_double = false;
     read_double = m_tiStart->GetTextCtrl()->GetValue().ToDouble(&m_params.start);
     read_double = read_double && m_tiEnd->GetTextCtrl()->GetValue().ToDouble(&m_params.end);
-    read_double = read_double && m_tiStep->GetTextCtrl()->GetValue().ToDouble(&m_params.step);
 
     // A patch below 0.6 * h1 is squeezed more than 1.67 times (calib.hpp).
+    // The step follows from the range and the tiles on the bed; it needs no
+    // check of its own.
     const double min_start = z_offset_min_start(zoff_first_layer_height());
-    if (!read_double || m_params.start < min_start - 1e-9 || m_params.step <= 0 || m_params.end < (m_params.start + m_params.step)) {
+    if (!read_double || m_params.start < min_start - 1e-9 || m_params.end <= m_params.start) {
         MessageDialog msg_dlg(nullptr,
-            wxString::Format(_L("Please input valid values:\nstart >= %s mm\nstep > 0\nend > start + step\n\n"
+            wxString::Format(_L("Please input valid values:\nstart >= %s mm\nend > start\n\n"
                                 "The start may not lie below 0.6 times the first layer height of the process "
                                 "profile: a patch closer to the bed is squeezed more than 1.67 times and can "
                                 "stop the printer with a filament jam."),
@@ -1342,6 +1376,7 @@ void Z_Offset_Test_Dlg::on_start(wxCommandEvent& event) {
         msg_dlg.ShowModal();
         return;
     }
+    m_params.step = z_offset_row_step(m_params.start, m_params.end, m_tiles);
 
     m_params.z_offset_corners = m_cbCorners->GetValue();
     m_params.mode = CalibMode::Calib_Z_offset;

@@ -166,6 +166,10 @@ struct ZOffsetRange
 };
 ZOffsetRange z_offset_default_range(double first_layer_height);
 inline double z_offset_min_start(double first_layer_height) { return 0.6 * first_layer_height; }
+// The height step between neighbouring tiles of the row: the range spread
+// over the n tiles z_offset_plan() lays out on the bed, 0 for fewer than two.
+// The step is not chosen; the Z offset dialog only shows it.
+inline double z_offset_row_step(double start, double end, int n) { return n > 1 ? (end - start) / double(n - 1) : 0.0; }
 
 enum FlowRatioCalibrationType {
     COMPLETE_CALIBRATION = 0,

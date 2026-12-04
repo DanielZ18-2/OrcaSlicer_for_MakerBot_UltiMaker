@@ -422,6 +422,9 @@ public:
     void calib_z_offset(const Calib_Params& params);
     // Whether the corner groups of the Z offset test fit next to its row on the current plate.
     bool calib_z_offset_corners_fit(const Calib_Params& params);
+    // MakerBot / UltiMaker Fork: how many tiles the row of the Z offset test has on the current
+    // plate, 0 where the bed is too small for the test. The range is spread over them.
+    int calib_z_offset_row_tiles(const Calib_Params& params);
     void calib_VFA(const Calib_Params& params);
     void calib_input_shaping_freq(const Calib_Params& params);
     void calib_input_shaping_damp(const Calib_Params& params);

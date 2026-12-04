@@ -24977,6 +24977,12 @@ msgid "With the corner patches each corner of the bed gets three more patches, n
 msgstr "Mit den Eckfeldern bekommt jede Ecke des Druckbetts drei weitere Felder, mit 1 bis 3 Strichen auf dem Fähnchen nummeriert, 1 ist das niedrigste. Bewerten Sie jede Ecke für sich: Neigung = Höhe ihres besten Felds - Höhe des besten Felds der Mittelreihe; eine positive Neigung heißt, dass das Druckbett dort näher an der Düse liegt. Ist die Neigung einer Ecke mindestens so groß wie der Höhenschritt zwischen ihren Feldern, nivellieren Sie das Druckbett, wiederholen Sie den Test und ändern Sie erst dann den Z-Offset. Die Ecken werden nach der Mittelreihe gedruckt, die vorderen zuerst und die hinteren zuletzt, jede vom niedrigsten zum höchsten Feld, damit ein Feld, das zu weit vom Druckbett entfernt ist, in seiner Ecke zuletzt kommt. Ein Filamentstau in einer Ecke lässt die Mittelreihe gültig."
 
 #, c-format, boost-format
+msgid "%s mm (the range spread over %d patch)"
+msgid_plural "%s mm (the range spread over %d patches)"
+msgstr[0] "%s mm (der Bereich auf %d Feld verteilt)"
+msgstr[1] "%s mm (der Bereich auf %d Felder verteilt)"
+
+#, c-format, boost-format
 msgid ""
 "Please input valid values:\n"
 "start >= %s mm\n"
@@ -24989,6 +24995,20 @@ msgstr ""
 "Start >= %s mm\n"
 "Schritt > 0\n"
 "Ende > Start + Schritt\n"
+"\n"
+"Der Start darf nicht unter dem 0,6-Fachen der Höhe der ersten Schicht im Prozessprofil liegen: Ein Feld näher am Druckbett wird mehr als 1,67-fach zusammengedrückt und kann den Drucker mit einem Filamentstau anhalten."
+
+#, c-format, boost-format
+msgid ""
+"Please input valid values:\n"
+"start >= %s mm\n"
+"end > start\n"
+"\n"
+"The start may not lie below 0.6 times the first layer height of the process profile: a patch closer to the bed is squeezed more than 1.67 times and can stop the printer with a filament jam."
+msgstr ""
+"Bitte geben Sie gültige Werte ein:\n"
+"Start >= %s mm\n"
+"Ende > Start\n"
 "\n"
 "Der Start darf nicht unter dem 0,6-Fachen der Höhe der ersten Schicht im Prozessprofil liegen: Ein Feld näher am Druckbett wird mehr als 1,67-fach zusammengedrückt und kann den Drucker mit einem Filamentstau anhalten."
 

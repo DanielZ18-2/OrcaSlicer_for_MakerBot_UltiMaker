@@ -18,6 +18,7 @@
 #include <wx/event.h>
 #include <wx/radiobox.h>
 #include <wx/sizer.h>
+#include <wx/stattext.h>
 #include "libslic3r/calib.hpp"
 
 namespace Slic3r { namespace GUI {
@@ -141,12 +142,18 @@ public:
 protected:
 
     virtual void on_start(wxCommandEvent& event);
+    // MakerBot / UltiMaker Fork: the step between the tiles is not typed in.
+    // The row has as many tiles as fit on the bed (z_offset_plan()), and the
+    // range is spread over them; the dialog shows the resulting step and
+    // redraws it whenever the start or the end changes.
+    void update_step();
     Calib_Params m_params;
 
-    TextInput* m_tiStart;
-    TextInput* m_tiEnd;
-    TextInput* m_tiStep;
-    CheckBox*  m_cbCorners;
+    TextInput*    m_tiStart;
+    TextInput*    m_tiEnd;
+    wxStaticText* m_stStep{nullptr};
+    int           m_tiles{0}; // tiles in the row on the current plate, 0: the bed is too small
+    CheckBox*     m_cbCorners;
     Plater* m_plater;
 };
 

@@ -20252,6 +20252,11 @@ bool Plater::calib_z_offset_corners_fit(const Calib_Params& params)
     return zoff_plan(*this, with_corners).corners;
 }
 
+int Plater::calib_z_offset_row_tiles(const Calib_Params& params)
+{
+    return zoff_plan(*this, params).n;
+}
+
 void Plater::calib_retraction(const Calib_Params& params)
 {
     const auto calib_retraction_name = _L("Retraction");

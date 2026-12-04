@@ -507,3 +507,33 @@ TEST_CASE("The Z offset test squeezes no patch more than 1.67 times", "[Calib]")
         CHECK_THAT(range.start + 6. * range.step, Catch::Matchers::WithinAbs(range.end, 1e-3));
     }
 }
+
+// The Z offset dialog shows the step between the tiles of the row instead of
+// asking for one: the row has the tiles that fit on the bed, and the range is
+// spread over them. A step typed in before was read and checked, and never
+// printed.
+TEST_CASE("The step of the Z offset row follows from the range and its tiles", "[Calib]")
+{
+    CHECK_THAT(z_offset_row_step(0.14, 0.26, 7), Catch::Matchers::WithinAbs(0.02, 1e-12));
+    CHECK_THAT(z_offset_row_step(0.07, 0.13, 7), Catch::Matchers::WithinAbs(0.01, 1e-12));
+    CHECK_THAT(z_offset_row_step(0.14, 0.26, 4), Catch::Matchers::WithinAbs(0.04, 1e-12));
+    CHECK(z_offset_row_step(0.14, 0.26, 1) == 0.);
+    CHECK(z_offset_row_step(0.14, 0.26, 0) == 0.);
+
+    // Whatever step comes with the range, a Replicator Z18 prints its seven
+    // tiles 0.02 mm apart, the step the dialog shows.
+    for (const double typed : {0.01, 0.02, 0.05}) {
+        CAPTURE(typed);
+        Calib_Params params;
+        params.mode       = CalibMode::Calib_Z_offset;
+        params.start      = 0.14;
+        params.end        = 0.26;
+        params.step       = typed;
+        const ZOffsetPlan plan = z_offset_plan(Vec2d(0., 0.), Vec2d(300., 305.), 0., params);
+        REQUIRE(plan.n == 7);
+        CHECK_THAT(plan.run.step, Catch::Matchers::WithinAbs(z_offset_row_step(params.start, params.end, plan.n), 1e-12));
+        for (int k = 0; k < plan.n; ++k)
+            CHECK_THAT(z_offset_patch(plan, "z_offset_tile_" + std::to_string(k + 1)).height,
+                       Catch::Matchers::WithinAbs(0.14 + 0.02 * k, 1e-9));
+    }
+}
