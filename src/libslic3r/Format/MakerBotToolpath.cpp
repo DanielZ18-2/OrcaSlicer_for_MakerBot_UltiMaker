@@ -258,6 +258,7 @@ std::string gcode_to_birdwing_jsontoolpath(
     std::vector<double> cfg_idle_temp;           // idle_temperature, coInts per extruder
     double              cfg_standby_delta = -5.0;
     double              cfg_max_speed_z   = 0.0; // machine_max_speed_z = 10,10 (mm/s)
+    double              cfg_z_offset      = 0.0; // z_offset = -0.2 (Replicator Z18)
 
     auto parse_num_list = [](const std::string& s) {
         std::vector<double> out;
@@ -314,6 +315,8 @@ std::string gcode_to_birdwing_jsontoolpath(
                         if (!limits.empty())
                             cfg_max_speed_z = limits.front();
                     }
+                    else if (ckey == "z_offset")
+                        parse_double_locale_safe(cval, cfg_z_offset);
                 }
             }
             if (body.size() >= 2 && (body[0] == 'T' || body[0] == 't') &&
@@ -365,7 +368,11 @@ std::string gcode_to_birdwing_jsontoolpath(
 
     double cur_x = 0, cur_y = 0, cur_z = 0, cur_e = 0;
     double cur_feedrate = 40.0; // mm/s Default
-    double layer_z_lower = 0.0;
+    // The plate lies at the z_offset of the printer profile, which Orca adds to
+    // every layer (GCode::change_layer()). The Replicator Z18 profiles set -0.2,
+    // the bedZOffset MakerBot Print prints that machine with: its first layer
+    // runs at 0 and counts as a layer only from -0.2.
+    double layer_z_lower = cfg_z_offset;
     int    layer_idx     = -1;
     bool   in_print_area = false;
     bool   in_custom_block = false;

@@ -29,7 +29,7 @@
 		"1"
 	],
 	"z_offset": [
-		"0"
+		"-0.2"
 	],
 	"host_type": "makerbotlink",
 	"printer_vendor": "MakerBot",
@@ -78,7 +78,7 @@
 		"110",
 		"110"
 	],
-	"machine_start_gcode": "; makerbot_tool_type=[smart_extruder_type]\n; generated_by=Orca Slicer\n; --- MAKERBOT Z18 START (Orca coordinates) ---\nM104 S[nozzle_temperature_initial_layer] T0\nM109 S[nozzle_temperature_initial_layer] T0\nG90 ; absolute coordinates\nG1 X260 Y7.5 Z5 F9000 ; safe height for prime start (front right)\nG1 Z0.24 F600 ; to prime line height\nM83 ; relative extrusion for prime line\nG1 E5 F200 ; anchor\nG1 X50 Y7.5 E18 F1000 ; prime line across the front\nG1 E-{retract_length[0]} F1500 ; short retract\nG1 Z2 F600 ; lift nozzle\nG1 X150 Y152.5 F9000 ; move to center\nG1 Z[first_layer_height] F600 ; first layer height\nG1 E{retract_length[0]} F1200 ; Unretract",
+	"machine_start_gcode": "; makerbot_tool_type=[smart_extruder_type]\n; generated_by=Orca Slicer\n; --- MAKERBOT Z18 START (Orca coordinates) ---\n; every Z adds z_offset: -0.2 prints 0.2 mm lower, as MakerBot Print does (bedZOffset)\nM104 S[nozzle_temperature_initial_layer] T0\nM109 S[nozzle_temperature_initial_layer] T0\nG90 ; absolute coordinates\nG1 X260 Y7.5 Z{5 + z_offset} F9000 ; safe height for prime start (front right)\nG1 Z{0.24 + z_offset} F600 ; to prime line height\nM83 ; relative extrusion for prime line\nG1 E5 F200 ; anchor\nG1 X50 Y7.5 E18 F1000 ; prime line across the front\nG1 E-{retract_length[0]} F1500 ; short retract\nG1 Z{2 + z_offset} F600 ; lift nozzle\nG1 X150 Y152.5 F9000 ; move to center\nG1 Z{first_layer_height + z_offset} F600 ; first layer height\nG1 E{retract_length[0]} F1200 ; Unretract",
 	"machine_end_gcode": "; ===== MB Z18 END (Orca coordinates) =====\nM400 ; wait for all moves to finish\nG92 E0 ; reset E\nG1 E-5.0 F2400 ; retract (snaps the filament string)\nG1 Z{max(405, max_layer_z)} F180 ; lower bed near bottom, capped so firmware +50mm stays under Z458\nG1 X295.5 Y304.5 F6000 ; move off object to safe park column (X145.5 MakerBot)\nM104 S0 T0 ; heater off\nM141 S0 ; chamber off\nM107 ; fan off\nM73 P100 ; progress 100%\n; firmware then adds +50mm and shuts down\n; ===== END =====",
 	"thumbnails": "320x200/PNG,110x80/PNG,55x40/PNG,640x640/PNG,320x320/PNG,120x120/PNG",
 	"smart_extruder_count": "1",

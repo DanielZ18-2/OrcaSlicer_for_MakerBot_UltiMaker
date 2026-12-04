@@ -1136,3 +1136,152 @@ TEST_CASE("The G-code of an aborted MakerBot export moves to a free .gcode name"
         CHECK(boost::filesystem::exists(dir.path() / "arc.gcode"));
     }
 }
+
+namespace {
+
+// The comments of the layer sections of a Birdwing toolpath, in order.
+struct LayerSections
+{
+    std::vector<std::string> sections, lowers, uppers, thicknesses;
+};
+
+LayerSections layer_sections(const std::string &json)
+{
+    LayerSections out;
+    for (const nlohmann::json &entry : nlohmann::json::parse(json)) {
+        const nlohmann::json &command = entry.at("command");
+        if (command.value("function", std::string()) != "comment")
+            continue;
+        const std::string comment = command.at("parameters").value("comment", std::string());
+        if (comment.rfind("Layer Section", 0) == 0)
+            out.sections.push_back(comment);
+        else if (comment.rfind("Lower Position", 0) == 0)
+            out.lowers.push_back(comment);
+        else if (comment.rfind("Upper Position", 0) == 0)
+            out.uppers.push_back(comment);
+        else if (comment.rfind("Thickness", 0) == 0)
+            out.thicknesses.push_back(comment);
+    }
+    return out;
+}
+
+} // namespace
+
+// The z_offset of the printer profile lowers every layer: -0.2, as on the
+// Replicator Z18, prints the first layer at Z 0 and puts the plate at -0.2.
+// The toolpath counts the first layer from there, so its first section spans
+// that layer and no layer goes missing. The prime line of the start G-code,
+// at 0.24 above the plate, comes out at 0.04.
+TEST_CASE("A print lowered by the z_offset of its profile keeps its first layer in the Birdwing toolpath", "[MakerBotExport]")
+{
+    ScopedTemporaryDir dir;
+    const std::string  gcode_path = (dir.path() / "lowered.gcode").string();
+    {
+        boost::nowide::ofstream out(gcode_path);
+        out << ";TYPE:Custom\nG90\nM83\nG1 X260 Y7.5 Z4.8 F9000\nG1 Z.04 F600\nG1 E5 F200\n"
+               "G1 X50 Y7.5 E18 F1000\nG1 E-.5 F1500\nG1 Z1.8 F600\nG1 X150 Y152.5 F9000\nG1 Z0 F600\n"
+               "G1 E.5 F1200\n"
+               ";LAYER_CHANGE\n;Z:0.2\n;TYPE:Outer wall\n"
+               "G1 X100 Y100 F3000\nG1 X110 Y100 E.5 F1200\n"
+               ";LAYER_CHANGE\n;Z:0.4\nG1 Z.2 F600\nG1 X120 Y100 E.5 F1200\n"
+               "; z_offset = -0.2\n";
+    }
+    std::string       error;
+    const std::string json = gcode_to_birdwing_jsontoolpath(gcode_path, BirdwingBuildVolume{}, 0.2, error);
+    REQUIRE(error.empty());
+    REQUIRE_FALSE(json.empty());
+
+    // Two layers of 0.2 mm, the first from the plate at -0.2 up to 0.
+    const LayerSections layers = layer_sections(json);
+    REQUIRE(layers.sections.size() == 2);
+    REQUIRE(layers.lowers.size() == 2);
+    REQUIRE(layers.uppers.size() == 2);
+    REQUIRE(layers.thicknesses.size() == 2);
+    CHECK(layers.lowers[0] == "Lower Position  -0.2");
+    CHECK(layers.uppers[0] == "Upper Position  0");
+    CHECK(layers.thicknesses[0] == "Thickness       0.2");
+    CHECK(layers.uppers[1] == "Upper Position  0.2");
+
+    const std::vector<PathPoint> moves = toolpath_points(json);
+    const auto prime = std::find_if(moves.begin(), moves.end(), [](const PathPoint &p) { return p.extrudes; });
+    REQUIRE(prime != moves.end());
+    CHECK_THAT(prime->z, WithinAbs(0.04, 1e-9));
+}
+
+// MakerBot Print prints the Replicator Z18 0.2 mm lower than its layer
+// heights (bedZOffset -0.2 in its configuration for the z18_6); the firmware
+// adds nothing of its own. The Z18 profiles do the same with z_offset -0.2,
+// the start G-code included: the prime line at 0.24 and the first layer at
+// its height both come out 0.2 mm lower, in the G-code and in the toolpath.
+// A 20 mm cube at 0.2 mm per layer is 100 layers, the first from the plate.
+TEST_CASE("A Replicator Z18 prints its prime line and first layer 0.2 mm lower, as MakerBot Print does", "[MakerBotExport]")
+{
+    const std::string preset = std::string(PROFILES_DIR) +
+                               "/MakerBot/machine/Birdwing/MakerBot Replicator Z18 0.4 nozzle.json";
+    if (!boost::filesystem::exists(preset))
+        SKIP("shipped profile not present in this checkout: " << preset);
+    DynamicPrintConfig                 shipped;
+    ConfigSubstitutionContext          substitutions{ForwardCompatibilitySubstitutionRule::Enable};
+    std::map<std::string, std::string> key_values;
+    std::string                        reason;
+    shipped.load_from_json(preset, substitutions, false, key_values, reason);
+    INFO("profile: " << preset << (reason.empty() ? "" : ("  load reason: " + reason)));
+    REQUIRE(shipped.has("machine_start_gcode"));
+    REQUIRE(shipped.has("z_offset"));
+    const double z_offset = shipped.opt_float("z_offset");
+    CHECK_THAT(z_offset, WithinAbs(-0.2, 1e-9));
+
+    DynamicPrintConfig config = makerbot_config({
+        {"gcode_flavor", "makerbot_birdwing"},
+        {"makerbot_bot_type", "z18_6"},
+        {"printable_area", "0x0,300x0,300x305,0x305"},
+        {"layer_height", 0.2},
+        {"initial_layer_print_height", 0.2},
+    });
+    config.set_key_value("z_offset", new ConfigOptionFloat(z_offset));
+    config.set_key_value("machine_start_gcode", new ConfigOptionString(shipped.opt_string("machine_start_gcode")));
+
+    ScopedTemporaryDir dir;
+    const std::string  gcode_path = (dir.path() / "cube.gcode").string();
+    TriangleMesh       cube       = Test::cube(20);
+    cube.translate(140, 142.5, 0);
+    Print print;
+    Model model;
+    Test::init_print(std::vector<TriangleMesh>{cube}, print, model, config, nullptr, /*arrange=*/false);
+    print.process();
+    print.export_gcode(gcode_path, nullptr, nullptr);
+    std::string gcode;
+    {
+        boost::nowide::ifstream in(gcode_path);
+        gcode.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    REQUIRE_FALSE(gcode.empty());
+
+    // The first extrusion is the prime line, the lowest after it the first layer.
+    const auto prime_and_first_layer = [](const std::vector<PathPoint> &path) {
+        const auto prime = std::find_if(path.begin(), path.end(), [](const PathPoint &p) { return p.extrudes; });
+        double     lowest = std::numeric_limits<double>::max();
+        if (prime != path.end())
+            for (auto p = prime + 1; p != path.end(); ++p)
+                if (p->extrudes)
+                    lowest = std::min(lowest, p->z);
+        return std::make_pair(prime == path.end() ? std::numeric_limits<double>::max() : prime->z, lowest);
+    };
+    const auto [gcode_prime, gcode_first] = prime_and_first_layer(gcode_path_points(gcode));
+    CHECK_THAT(gcode_prime, WithinAbs(0.24 + z_offset, 1e-6));
+    CHECK_THAT(gcode_first, WithinAbs(0.2 + z_offset, 1e-6));
+
+    const std::string archive = MakerBotExport::pack_to_archive(gcode_path, print.config());
+    REQUIRE_FALSE(archive.empty());
+    const std::map<std::string, std::string> entries = Test::zip_entries(archive);
+    REQUIRE(entries.count("print.jsontoolpath") == 1);
+    const std::string &json = entries.at("print.jsontoolpath");
+    const auto [toolpath_prime, toolpath_first] = prime_and_first_layer(toolpath_points(json));
+    CHECK_THAT(toolpath_prime, WithinAbs(0.24 + z_offset, 1e-6));
+    CHECK_THAT(toolpath_first, WithinAbs(0.2 + z_offset, 1e-6));
+
+    const LayerSections layers = layer_sections(json);
+    CHECK(layers.sections.size() == 100);
+    REQUIRE_FALSE(layers.thicknesses.empty());
+    CHECK(layers.thicknesses.front() == "Thickness       0.2");
+}

@@ -730,7 +730,11 @@ static nlohmann::json build_birdwing_meta(
         gaggle["_printMode"]             = "balanced";
         gaggle["_supportType"]           = "modelBreakaway";
         gaggle["baseLayerHeight"]        = h.first_layer_height;
-        gaggle["bedZOffset"]             = 0.0; // NOTE: distinct from h.z_offset (nozzle/filament Z calibration) - bed-leveling Z offset isn't currently exposed in Orca's config model, left as firmware default rather than guessing a wrong mapping
+        // MakerBot Print gives the Replicator Z18 a bedZOffset of -0.2. Orca
+        // lowers the print by the z_offset of the printer profile instead, which
+        // the Z18 profiles set to -0.2, so every Z of the toolpath carries it
+        // already. 0 here keeps a reader of this field from lowering it twice.
+        gaggle["bedZOffset"]             = 0.0;
         gaggle["chamberTemp"]            = h.chamber_temp;
         gaggle["doFanCommand"]           = true;
         gaggle["doExponentialDeceleration"] = true;
