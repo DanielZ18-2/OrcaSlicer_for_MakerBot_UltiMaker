@@ -46,6 +46,29 @@ struct PlateMoves
 };
 PlateMoves plate_moves(const std::vector<std::pair<Vec2d, Vec2d>> &boxes, const Vec2d &plate_size, const Vec2d &centre, double gap);
 
+// The plates a split comes out on, with the objects that do not fit on the
+// plate of their colours: plate_moves() for the objects of each plate of
+// split, again for what it leaves over on a further plate with the same
+// filaments, and so on until every object has a place. The plates of split
+// keep their order -- one without objects is left out -- and each further
+// plate comes right after the plate it continues, so that plates with the
+// same filaments are printed one after the other and the filaments are
+// changed as seldom as the split allows. boxes[i] is the footprint of object
+// i as it stands, as for plate_moves().
+//
+// Worked out once, before the split is offered, so that the offer names the
+// number of plates the objects will need, and applied as it is when the
+// objects are placed. Nothing in it depends on where the objects stand: an
+// object's place is the position of its min corner relative to the middle of
+// its plate.
+struct PlateLayout
+{
+    std::vector<std::vector<int>> plate_colours;    // per plate, the model's filaments, 1 based, ascending
+    std::vector<int>              plate_of_object;  // per object, 0 based; -1 where split gives it no plate
+    std::vector<Vec2d>            corner_of_object; // per object, its min corner relative to the middle of its plate
+};
+PlateLayout lay_out_plates(const PlateSplit &split, const std::vector<std::pair<Vec2d, Vec2d>> &boxes, const Vec2d &plate_size, double gap);
+
 } // namespace Slic3r
 
 #endif // slic3r_PlateSplit_hpp_

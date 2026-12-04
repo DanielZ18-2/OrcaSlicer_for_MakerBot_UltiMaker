@@ -129,4 +129,45 @@ PlateMoves plate_moves(const std::vector<std::pair<Vec2d, Vec2d>> &boxes, const 
     return out;
 }
 
+PlateLayout lay_out_plates(const PlateSplit &split, const std::vector<std::pair<Vec2d, Vec2d>> &boxes, const Vec2d &plate_size, double gap)
+{
+    PlateLayout layout;
+    layout.plate_of_object.assign(boxes.size(), -1);
+    layout.corner_of_object.assign(boxes.size(), Vec2d::Zero());
+
+    // The objects of each plate of split, in the order of the file.
+    std::vector<std::vector<size_t>> members(split.plate_colours.size());
+    for (size_t i = 0; i < boxes.size() && i < split.plate_of_object.size(); ++i) {
+        const int p = split.plate_of_object[i];
+        if (p >= 0 && size_t(p) < members.size())
+            members[size_t(p)].push_back(i);
+    }
+
+    // Plate by plate of split, in its order; what finds no room continues on a
+    // further plate right after it. plate_moves() places at least one box per
+    // call, so this ends.
+    for (size_t p = 0; p < members.size(); ++p) {
+        std::vector<size_t> rest = members[p];
+        while (!rest.empty()) {
+            const int plate = int(layout.plate_colours.size());
+            layout.plate_colours.push_back(split.plate_colours[p]);
+            std::vector<std::pair<Vec2d, Vec2d>> rest_boxes;
+            for (const size_t i : rest)
+                rest_boxes.push_back(boxes[i]);
+            const PlateMoves    placed = plate_moves(rest_boxes, plate_size, Vec2d::Zero(), gap);
+            std::vector<size_t> left;
+            for (size_t m = 0; m < rest.size(); ++m) {
+                if (std::find(placed.left_over.begin(), placed.left_over.end(), m) != placed.left_over.end()) {
+                    left.push_back(rest[m]);
+                    continue;
+                }
+                layout.plate_of_object[rest[m]]  = plate;
+                layout.corner_of_object[rest[m]] = rest_boxes[m].first + placed.moves[m];
+            }
+            rest = std::move(left);
+        }
+    }
+    return layout;
+}
+
 } // namespace Slic3r

@@ -10203,6 +10203,12 @@ msgid_plural "%s has objects in %d colours, and this printer holds one filament.
 msgstr[0] "%s hat Objekte in %d Farbe, und dieser Drucker fasst ein Filament. Die Objekte auf eine Platte je Farbe verteilen?"
 msgstr[1] "%s hat Objekte in %d Farben, und dieser Drucker fasst ein Filament. Die Objekte auf eine Platte je Farbe verteilen?"
 
+#, c-format, boost-format
+msgid "The objects of some colours do not all fit on one plate; that makes %d plate."
+msgid_plural "The objects of some colours do not all fit on one plate; that makes %d plates."
+msgstr[0] "Die Objekte mancher Farben passen nicht alle auf eine Platte; das ergibt %d Platte."
+msgstr[1] "Die Objekte mancher Farben passen nicht alle auf eine Platte; das ergibt %d Platten."
+
 msgid "The filament list keeps the colours and filament presets of plate 1; for another plate, change them to what its name lists before slicing it."
 msgstr "Die Filamentliste behält Farben und Filamentprofile von Platte 1; ändern Sie sie für eine andere Platte vor dem Slicen auf das, was deren Name nennt."
 
@@ -39507,6 +39513,10 @@ msgstr "Das Netzwerkkabel steckt noch. Ziehen Sie es ab, damit der Drucker das W
 msgid "Orca cannot send prints to this printer over the network. Export the file and copy it to a USB stick or SD card for the printer."
 msgstr "Orca kann an diesen Drucker nicht über das Netzwerk senden. Exportieren Sie die Datei und kopieren Sie sie für den Drucker auf einen USB-Stick oder eine SD-Karte."
 
+#, c-format, boost-format
+msgid "Zoomed to fit: objects up to %s x %s x %s mm (width x depth x height), plate %s x %s mm"
+msgstr "Bildfüllend gezoomt: Objekte bis %s x %s x %s mm (Breite x Tiefe x Höhe), Platte %s x %s mm"
+
 msgid "Assign the model's colours"
 msgstr "Farben des Modells zuordnen"
 
@@ -39565,6 +39575,15 @@ msgstr[1] "Stattdessen die Objekte auf %d Platten verteilen, keine braucht mehr 
 #, c-format, boost-format
 msgid "Plate %d: colours %s"
 msgstr "Platte %d: Farben %s"
+
+#, c-format, boost-format
+msgid "Plate %d: %d object, colours %s"
+msgid_plural "Plate %d: %d objects, colours %s"
+msgstr[0] "Platte %d: %d Objekt, Farben %s"
+msgstr[1] "Platte %d: %d Objekte, Farben %s"
+
+msgid "Objects in the same colours that do not fit on one plate together go on a further plate with the same colours."
+msgstr "Objekte gleicher Farben, die nicht zusammen auf eine Platte passen, kommen auf eine weitere Platte mit denselben Farben."
 
 msgid "Each plate is printed on its own; its name lists the filaments to load."
 msgstr "Jede Platte wird für sich gedruckt; ihr Name nennt die einzulegenden Filamente."

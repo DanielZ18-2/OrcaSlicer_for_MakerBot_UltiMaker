@@ -2,6 +2,7 @@
 #define slic3r_ColorAssignDialog_hpp_
 
 #include "GUI_Utils.hpp"
+#include "libslic3r/PlateSplit.hpp"
 
 #include <wx/statbmp.h>
 
@@ -79,17 +80,24 @@ public:
     // area           area[f] = surface of filament f in units of mesh
     //                triangles, f is 1 based. May be empty, then no surface
     //                is shown.
-    // plates         where not empty, the model's filaments of each plate
-    //                the objects could be split onto instead
-    //                (split_onto_plates()); the dialog then offers that.
-    ColorAssignDialog(wxWindow                                *parent,
-                      const wxString                          &filename,
-                      const std::vector<std::string>          &model_colours,
-                      const std::vector<Slot>                 &slots,
-                      const std::vector<int>                  &proposal,
+    // plate_size     the size of the printer's plate in mm, written under
+    //                the picture next to the size of the objects.
+    // plates         where it has more than one plate, the plates the
+    //                objects could be split onto instead, further plates
+    //                for objects without room included (lay_out_plates());
+    //                the dialog then offers that, with that number.
+    // by_colour      how many of those are plates by colour
+    //                (split_onto_plates()); the others continue them.
+    ColorAssignDialog(wxWindow                                 *parent,
+                      const wxString                           &filename,
+                      const std::vector<std::string>           &model_colours,
+                      const std::vector<Slot>                  &slots,
+                      const std::vector<int>                   &proposal,
                       const std::vector<Slic3r::ModelObject *> &objects,
-                      const std::vector<double>               &area,
-                      const std::vector<std::vector<int>>     &plates = {});
+                      const std::vector<double>                &area,
+                      const Vec2d                              &plate_size,
+                      const PlateLayout                        &plates    = {},
+                      int                                       by_colour = 0);
 
     // mapping()[i] is the 1 based slot that filament i goes to, with index 0
     // mapping to itself so it can be handed to ModelObject::remap_extruders()

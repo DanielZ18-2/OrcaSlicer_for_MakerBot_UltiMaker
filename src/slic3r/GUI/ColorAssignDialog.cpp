@@ -10,6 +10,7 @@
 #include "PartPlate.hpp"
 #include "Plater.hpp"
 #include "wxExtensions.hpp"
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/GCode/ThumbnailData.hpp"
 #include "Widgets/Button.hpp"
@@ -18,6 +19,7 @@
 #include "Widgets/DialogButtons.hpp"
 #include "Widgets/Label.hpp"
 
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/log/trivial.hpp>
 
 #include <wx/cursor.h>
@@ -27,6 +29,7 @@
 #include <wx/stattext.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace Slic3r { namespace GUI {
 
@@ -76,16 +79,52 @@ static wxPanel *colour_patch(wxWindow *parent, const wxSize &size)
     return patch;
 }
 
-ColorAssignDialog::ColorAssignDialog(wxWindow                                *parent,
-                                     const wxString                          &filename,
-                                     const std::vector<std::string>          &model_colours,
-                                     const std::vector<Slot>                 &slots,
-                                     const std::vector<int>                  &proposal,
+// A length in mm as the size note writes it: to a tenth, without ".0".
+static wxString mm_text(double value)
+{
+    std::string text = float_to_string_decimal_point(std::round(value * 10.) / 10., 1);
+    if (boost::algorithm::ends_with(text, ".0"))
+        text.resize(text.size() - 2);
+    return wxString::FromUTF8(text.c_str());
+}
+
+// MakerBot / UltiMaker Fork: the note under the picture. The picture is
+// zoomed onto the objects, so it shows no size: 20 mm blocks and 100 mm cubes
+// come out the same (seen on 2026-12-03, four 100 mm cubes for a Replicator
+// 2X taken for small blocks that had grown on their plates). The note gives
+// the largest width, depth and height among the objects and the size of the
+// plate, readable without the picture. Empty where there is nothing to
+// measure.
+static wxString size_note(const std::vector<Slic3r::ModelObject *> &objects, const Vec2d &plate_size)
+{
+    Vec3d largest = Vec3d::Zero();
+    bool  any     = false;
+    for (const ModelObject *object : objects) {
+        if (object == nullptr)
+            continue;
+        for (size_t i = 0; i < object->instances.size(); ++i) {
+            largest = largest.cwiseMax(object->instance_bounding_box(i).size());
+            any     = true;
+        }
+    }
+    if (!any || plate_size.x() <= 0. || plate_size.y() <= 0.)
+        return wxString();
+    return wxString::Format(_L("Zoomed to fit: objects up to %s x %s x %s mm (width x depth x height), plate %s x %s mm"),
+                            mm_text(largest.x()), mm_text(largest.y()), mm_text(largest.z()), mm_text(plate_size.x()),
+                            mm_text(plate_size.y()));
+}
+
+ColorAssignDialog::ColorAssignDialog(wxWindow                                 *parent,
+                                     const wxString                           &filename,
+                                     const std::vector<std::string>           &model_colours,
+                                     const std::vector<Slot>                  &slots,
+                                     const std::vector<int>                   &proposal,
                                      const std::vector<Slic3r::ModelObject *> &objects,
-                                     const std::vector<double>               &area,
-                                     const std::vector<std::vector<int>>     &plates)
-    : DPIDialog(parent, wxID_ANY, _L("Assign the model's colours"), wxDefaultPosition, wxDefaultSize,
-                wxCAPTION | wxCLOSE_BOX)
+                                     const std::vector<double>                &area,
+                                     const Vec2d                              &plate_size,
+                                     const PlateLayout                        &plates,
+                                     int                                       by_colour)
+    : DPIDialog(parent, wxID_ANY, _L("Assign the model's colours"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX)
     , m_model_colours(model_colours)
     , m_objects(objects)
     , m_slot_count(slots.size())
@@ -275,6 +314,17 @@ ColorAssignDialog::ColorAssignDialog(wxWindow                                *pa
     m_preview->SetMinSize(wxSize(FromDIP(340), FromDIP(340)));
     preview_box->Add(m_preview, 0, wxALL, FromDIP(8));
 
+    // MakerBot / UltiMaker Fork: what the picture cannot show, in words --
+    // see size_note(). The picture carries the same text as its tooltip.
+    const wxString sizes = size_note(objects, plate_size);
+    if (!sizes.empty()) {
+        auto *size_text = new wxStaticText(preview_box->GetStaticBox(), wxID_ANY, sizes);
+        size_text->SetMaxSize(wxSize(FromDIP(340), -1));
+        size_text->Wrap(FromDIP(340));
+        preview_box->Add(size_text, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(8));
+        m_preview->SetToolTip(sizes);
+    }
+
     auto *middle = new wxBoxSizer(wxHORIZONTAL);
     middle->Add(model_box, 1, wxEXPAND);
     middle->AddSpacer(FromDIP(10));
@@ -308,32 +358,47 @@ ColorAssignDialog::ColorAssignDialog(wxWindow                                *pa
     // the objects go on plates of their own instead, each printed with the
     // filaments it needs. Offered only where every object fits by itself.
     // Ticked, it takes the place of the assignment above, which is greyed.
-    if (plates.size() > 1) {
+    // The number offered is the number of plates the objects will take,
+    // further plates for objects without room on the plate of their colours
+    // included (lay_out_plates()).
+    const std::vector<std::vector<int>> &plate_colours = plates.plate_colours;
+    if (plate_colours.size() > 1) {
         main->AddSpacer(FromDIP(8));
         auto *split = new ::CheckBox(this);
         split->SetValue(false);
         auto *split_row = new wxBoxSizer(wxHORIZONTAL);
         split_row->Add(split, 0, wxALIGN_CENTER_VERTICAL);
         split_row->AddSpacer(FromDIP(8));
-        auto *split_text = new wxStaticText(
-            this, wxID_ANY,
-            wxString::Format(_L_PLURAL("Instead, put the objects on %d plate, none needing more than %d filaments",
-                                       "Instead, put the objects on %d plates, none needing more than %d filaments", plates.size()),
-                             int(plates.size()), int(slots.size())));
+        auto *split_text =
+            new wxStaticText(this, wxID_ANY,
+                             wxString::Format(_L_PLURAL("Instead, put the objects on %d plate, none needing more than %d filaments",
+                                                        "Instead, put the objects on %d plates, none needing more than %d filaments",
+                                                        plate_colours.size()),
+                                              int(plate_colours.size()), int(slots.size())));
         split_text->SetMaxSize(wxSize(FromDIP(420), -1));
         split_text->Wrap(FromDIP(420));
         split_row->Add(split_text, 1, wxALIGN_CENTER_VERTICAL);
         main->Add(split_row, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(16));
 
         // Which of the model's colours (the numbers of the rows above) each
-        // plate is printed with.
+        // plate is printed with, and how many objects it takes -- so that a
+        // second plate with the same colours explains itself.
+        std::vector<int> objects_on(plate_colours.size(), 0);
+        for (const int p : plates.plate_of_object)
+            if (p >= 0 && size_t(p) < objects_on.size())
+                ++objects_on[size_t(p)];
         wxString which;
-        for (size_t p = 0; p < plates.size(); ++p) {
+        for (size_t p = 0; p < plate_colours.size(); ++p) {
             wxString colours;
-            for (size_t k = 0; k < plates[p].size(); ++k)
-                colours += (k == 0 ? wxString() : wxString(", ")) + wxString::Format("%d", plates[p][k]);
-            which += (p == 0 ? wxString() : wxString("\n")) + wxString::Format(_L("Plate %d: colours %s"), int(p + 1), colours);
+            for (size_t k = 0; k < plate_colours[p].size(); ++k)
+                colours += (k == 0 ? wxString() : wxString(", ")) + wxString::Format("%d", plate_colours[p][k]);
+            which += (p == 0 ? wxString() : wxString("\n")) +
+                     wxString::Format(_L_PLURAL("Plate %d: %d object, colours %s", "Plate %d: %d objects, colours %s", objects_on[p]),
+                                      int(p + 1), objects_on[p], colours);
         }
+        if (by_colour > 0 && int(plate_colours.size()) > by_colour)
+            which += "\n" + _L("Objects in the same colours that do not fit on one plate together go on a further plate with "
+                               "the same colours.");
         which += "\n" + _L("Each plate is printed on its own; its name lists the filaments to load.") + " " +
                  _L("The filament list keeps the colours and filament presets of plate 1; for another plate, change them to what "
                     "its name lists before slicing it.");
